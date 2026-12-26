@@ -102,13 +102,13 @@ export function spansAbove(pts: Point[], limit: number): Span[] {
 
 /* ---------- บันทึกน้ำที่โรงเรียน → ระดับทะเลที่น้ำเริ่มเข้าโรงเรียน ---------- */
 
-/** depth = ความลึกที่จุดวัดของโรงเรียน (ซม.) 0 คือน้ำเพิ่งมาถึง · wind = ผลของลมจาก NOAA ตอนนั้น (null = ไม่มีข้อมูล ถือว่าปกติของฤดู) */
-export type Entry = { id: string; t: number; depth: number; note: string; wind: number | null }
+/** depth = ความลึกที่จุดวัดของโรงเรียน (ซม.) 0 คือน้ำเพิ่งมาถึง · wind = ผลของลมจาก NOAA ตอนนั้น (null = ไม่มีข้อมูล ถือว่าปกติของฤดู) · rain = น้ำฝนที่ค้างตอนนั้น (ซม.) */
+export type Entry = { id: string; t: number; depth: number; note: string; wind: number | null; rain?: number }
 
 export const seaDuring = (e: Entry, lagMin: number) => {
   const t = e.t - lagMin * MIN
   const s = seasonAt(t)
-  return tideAt(t) + s + (e.wind === null ? 0 : anomaly(e.wind, s))
+  return tideAt(t) + s + (e.wind === null ? 0 : anomaly(e.wind, s)) + (e.rain ?? 0) / 100
 }
 
 /** ค่ากลางของทุกบันทึก และครึ่งหนึ่งของช่วงที่บันทึกต่างกัน (เมตร) */
@@ -134,6 +134,8 @@ export const hourOf = (t: number) => (t - startOfDay(t)) / HOUR
 export const thaiDow = (t: number) => th(t).getUTCDay()
 export const thaiDate = (t: number) => th(t).getUTCDate()
 export const clock = (t: number) => th(Math.round(t / MIN) * MIN).toISOString().slice(11, 16)
+/** เวลาน้ำท่วมคลาดได้หลายนาทีอยู่แล้ว ปัดเป็น 5 นาทีเพื่อไม่ให้ดูแม่นเกินจริง */
+export const about = (t: number) => clock(Math.round(t / (5 * MIN)) * 5 * MIN)
 export const dayShort = (t: number) => `${DOW_SHORT[thaiDow(t)]} ${thaiDate(t)} ${MON[th(t).getUTCMonth()]}`
 export const dayFull = (t: number) => `วัน${DOW[thaiDow(t)]}ที่ ${thaiDate(t)} ${MON[th(t).getUTCMonth()]} ${th(t).getUTCFullYear() + 543}`
 export const monthName = (t: number) => `${MON_FULL[th(t).getUTCMonth()]} ${th(t).getUTCFullYear() + 543}`

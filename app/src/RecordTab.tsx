@@ -1,8 +1,10 @@
 import { type FormEvent, useState } from 'react'
 import { calibrate, clock, dayShort, type Entry, fromInput, MIN, seaDuring } from './engine.ts'
-import type { View } from './forecast.ts'
+import { gate, peakLag, type View } from './forecast.ts'
 import { fetchPastSurge } from './noaa.ts'
 import Places from './Places.tsx'
+import { rainLift } from './rain.ts'
+import { MAIN } from './school.ts'
 import { Child, Sky, Staff, Water } from './Scene.tsx'
 import { BODY, COMMON_LEVEL } from './status.ts'
 import { newId } from './useLocalStorage.ts'
@@ -19,16 +21,20 @@ type Props = View & {
 
 const sorted = (e: Entry[]) => [...e].sort((a, b) => b.t - a.t)
 
-export default function RecordTab({ entries, setEntries, lag, setLag, places, setPlaces, fromShare, onDone, toast }: Props) {
+export default function RecordTab({ entries, setEntries, wind, rain, lag, setLag, places, setPlaces, fromShare, onDone, toast }: Props) {
+  const spots = [{ name: MAIN, up: 0 }, ...places]
+  const [where, setWhere] = useState(MAIN)
+  const [peak, setPeak] = useState(false)
   const [depth, setDepth] = useState(0)
   const [other, setOther] = useState(false)
   const [when, setWhen] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [doubt, setDoubt] = useState<Entry | null>(null)
+  const [doubt, setDoubt] = useState<{ entry: Entry; late: number } | null>(null)
   const [removed, setRemoved] = useState<Entry | null>(null)
 
-  function commit(entry: Entry) {
+  function commit(entry: Entry, late = lag) {
+    if (late !== lag) setLag(late)
     setEntries(sorted([...entries, entry]))
     setDoubt(null)
     toast('บันทึกแล้ว แอปปรับคำเตือนให้แล้ว')
@@ -41,21 +47,32 @@ export default function RecordTab({ entries, setEntries, lag, setLag, places, se
     if (other && !when) return setError('เลือกวันและเวลาก่อน')
     const t = other ? fromInput(when) : Date.now()
     if (t > Date.now() + MIN) return setError('เวลานี้ยังมาไม่ถึง เลือกเวลาที่ผ่านมาแล้ว')
+    const spot = spots.find((p) => p.name === where) ?? spots[0]
+    // น้ำขังหลังขอบปูนไม่บอกระดับน้ำข้างนอก
+    if (depth + spot.up < gate(spot)) return setError(`น้ำที่${spot.name} ต้องลึกเกินขอบปูน ${gate(spot) - spot.up} ซม. ถ้าตื้นกว่านี้เป็นน้ำขัง ใช้คำนวณไม่ได้`)
+    const late = peak ? peakLag(t, wind) : lag
+    if (late === null) return setError('ช่วง 4 ชั่วโมงก่อนเวลานี้ทะเลไม่ได้ขึ้นสูงสุด ตรวจเวลาอีกครั้ง หรือเอาเครื่องหมายออก')
     setBusy(true)
-    const wind = await fetchPastSurge(t - lag * MIN).catch(() => null)
+    const blown = await fetchPastSurge(t - late * MIN).catch(() => null)
     setBusy(false)
-    const entry: Entry = { id: newId(), t, depth, note: '', wind }
+    const entry: Entry = { id: newId(), t, depth: depth + spot.up, note: spot.up ? `วัดที่${spot.name} ${depth} ซม.` : '', wind: blown, rain: Math.round(rainLift(rain, late)(t).mid * 10) / 10 }
     // บันทึกผิดครั้งเดียวทำให้แอปเตือนผิดทุกวัน จึงถามก่อน
-    if (calibrate([entry], lag)!.level < COMMON_LEVEL) setDoubt(entry)
-    else commit(entry)
+    if (calibrate([entry], late)!.level < COMMON_LEVEL) setDoubt({ entry, late })
+    else commit(entry, late)
   }
 
   return (
     <>
       <section>
         <h1>บันทึกน้ำเข้าโรงเรียน</h1>
-        <p>วัดตรงจุดเดิมทุกครั้ง เลือกจุดที่น้ำเข้าก่อนที่อื่น เช่น ประตูโรงเรียน</p>
+        <p>ดีที่สุดคือวัดคราบน้ำที่ขาม้านั่งสีฟ้า อาคาร 5 หลังน้ำลด จากพื้นถึงคราบ แล้วใส่เวลาที่น้ำสูงสุด</p>
         <form onSubmit={save} noValidate>
+          <fieldset>
+            <legend>วัดที่ไหน</legend>
+            <div className="ideas">
+              {spots.map((p) => <button type="button" key={p.name} aria-pressed={where === p.name} onClick={() => setWhere(p.name)}>{p.name}</button>)}
+            </div>
+          </fieldset>
           <fieldset>
             <legend>น้ำสูงแค่ไหน</legend>
             <div className="measure">
@@ -89,13 +106,14 @@ export default function RecordTab({ entries, setEntries, lag, setLag, places, se
               <button type="button" aria-pressed={other} onClick={() => setOther(true)}><b>เวลาอื่น</b></button>
             </div>
             {other && <input id="when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="วันและเวลาที่น้ำเข้า" />}
+            <label className="check"><input type="checkbox" checked={peak} onChange={(e) => setPeak(e.target.checked)} /><span><b>เป็นตอนที่น้ำสูงสุด</b><small>แอปจะคิดให้เองว่าน้ำมาช้ากว่าทะเลกี่นาที</small></span></label>
           </fieldset>
           {error && <p className="error" role="alert">{error}</p>}
           {doubt ? (
             <div className="doubt" role="alert">
-              <p><b>แน่ใจไหม</b> {dayShort(doubt.t)} {clock(doubt.t)} น. น้ำทะเลไม่ได้สูง ถ้าเป็นน้ำฝนไม่ต้องบันทึก เพราะแอปจะเตือนผิด</p>
+              <p><b>แน่ใจไหม</b> {dayShort(doubt.entry.t)} {clock(doubt.entry.t)} น. น้ำทะเลไม่ได้สูง ถ้าเป็นน้ำฝนไม่ต้องบันทึก เพราะแอปจะเตือนผิด</p>
               <button type="button" className="main" onClick={() => setDoubt(null)}>กลับไปแก้</button>
-              <button type="button" onClick={() => commit(doubt)}>เป็นน้ำทะเลจริง บันทึกเลย</button>
+              <button type="button" onClick={() => commit(doubt.entry, doubt.late)}>เป็นน้ำทะเลจริง บันทึกเลย</button>
             </div>
           ) : (
             <button type="submit" className="main" disabled={busy}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</button>
@@ -107,11 +125,11 @@ export default function RecordTab({ entries, setEntries, lag, setLag, places, se
 
       <section>
         <h2>ที่บันทึกไว้</h2>
-        {!entries.length && <p>{fromShare ? 'ตอนนี้ใช้ข้อมูลจากลิงก์ที่มีคนส่งให้' : 'ยังไม่มี'}</p>}
+        {!entries.length && <p>{fromShare ? 'ตอนนี้ใช้ข้อมูลจากลิงก์ที่มีคนส่งให้' : 'ยังไม่มี ตอนนี้ใช้ค่าที่กะจากภาพวันที่ 26 ธ.ค.'}</p>}
         <ul className="log">
           {entries.map((e) => (
             <li key={e.id}>
-              <span><b>{e.depth} ซม.</b> {dayShort(e.t)} {clock(e.t)} น.
+              <span><b>{MAIN} {e.depth} ซม.</b> {dayShort(e.t)} {clock(e.t)} น.{e.note && <small>{e.note}</small>}
                 {seaDuring(e, lag) - e.depth / 100 < COMMON_LEVEL && <small>ตอนนั้นทะเลไม่สูง ถ้าเป็นน้ำฝนให้ลบออก</small>}
               </span>
               <button type="button" onClick={() => { setEntries(entries.filter((x) => x.id !== e.id)); setRemoved(e) }} aria-label={`ลบ ${dayShort(e.t)} ${clock(e.t)}`}>ลบ</button>

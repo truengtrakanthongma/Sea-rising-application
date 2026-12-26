@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
-import { clock, DAY, dayFull, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, series, startOfDay, thaiDate, thaiDow } from './engine.ts'
-import { schoolSpans, type View } from './forecast.ts'
+import { about, clock, DAY, dayFull, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, spansAbove, startOfDay, thaiDate, thaiDow } from './engine.ts'
+import { cmText, placeFloods, schoolSeries, versus, type View } from './forecast.ts'
 import Scene, { Sky } from './Scene.tsx'
+import { EVENT, MAIN } from './school.ts'
+import Spots from './Spots.tsx'
 import { bodyWord, depthCm, highest, riskOf, wordOf } from './status.ts'
 
-export default function CalendarTab({ now, wind, limit, lag, places }: View) {
+export default function CalendarTab(v: View) {
+  const { now, wind, rain, limit, lag, places, rough } = v
   const [add, setAdd] = useState(0)
   const today = startOfDay(now)
   const [picked, setPicked] = useState(today)
@@ -12,15 +15,16 @@ export default function CalendarTab({ now, wind, limit, lag, places }: View) {
   const end = monthStart(now, add + 1)
 
   const days = useMemo(() => {
-    const pts = series(start - DAY, end + DAY, wind)
+    const pts = schoolSeries({ wind, rain, lag }, start - DAY, end + DAY)
     const turns = extremes(pts)
-    const floods = schoolSpans(pts, limit, lag)
+    const floods = spansAbove(pts, limit)
     return Array.from({ length: Math.round((end - start) / DAY) }, (_, i) => {
       const d = start + i * DAY
       const of = turns.filter((x) => x.t >= d && x.t < d + DAY)
-      return { d, top: highest(of), turns: of, flood: floods.find((s) => s.peakT >= d && s.peakT < d + DAY) }
+      const flood = floods.find((s) => s.peakT >= d && s.peakT < d + DAY)
+      return { d, top: highest(of), turns: of, flood, spots: placeFloods(pts, { limit, places }, flood ?? null) }
     })
-  }, [start, end, wind, limit, lag])
+  }, [start, end, wind, rain, limit, lag, places])
 
   function month(n: number) {
     setAdd(n)
@@ -36,9 +40,9 @@ export default function CalendarTab({ now, wind, limit, lag, places }: View) {
         <button type="button" onClick={() => month(add + 1)} aria-label="เดือนถัดไป">›</button>
       </div>
       <p className="key">
-        {limit !== null && <span className="flood">น้ำเข้าโรงเรียน</span>}
-        <span className="watch">{limit === null ? 'น้ำสูงมาก' : 'น้ำเกือบถึง'}</span>
-        <span className="ok">{limit === null ? 'น้ำปกติหรือสูงเล็กน้อย' : 'น้ำไม่ถึง'}</span>
+        <span className="flood">น้ำเข้าโรงเรียน</span>
+        <span className="watch">น้ำเกือบถึง</span>
+        <span className="ok">น้ำไม่ถึง</span>
       </p>
       <div className="cal">
         {DOW_SHORT.map((d) => <span key={d}>{d}</span>)}
@@ -59,15 +63,19 @@ export default function CalendarTab({ now, wind, limit, lag, places }: View) {
       <div className="day" aria-live="polite">
         <h2>{dayFull(day.d)}</h2>
         <p className="big">{day.top ? wordOf(day.top.level, limit) : 'น้ำนิ่ง ขึ้นลงน้อยมาก'}</p>
-        {day.flood && limit !== null && <div className="card"><Sky hour={hourOf(day.flood.peakT)} /><Scene depth={depthCm(day.flood, limit)} places={places} hour={hourOf(day.flood.peakT)} /></div>}
-        {day.flood && limit !== null && (
-          <p>น้ำอยู่ในโรงเรียนประมาณ <b>{clock(day.flood.start)}–{clock(day.flood.end)} น.</b> ลึกประมาณ {depthCm(day.flood, limit)} ซม. ({bodyWord(depthCm(day.flood, limit))})</p>
+        {day.flood && <div className="card"><Sky hour={hourOf(day.flood.peakT)} /><Scene depth={depthCm(day.flood, limit)} places={places} hour={hourOf(day.flood.peakT)} /></div>}
+        {day.flood && (
+          <>
+            <p>{MAIN} มีน้ำราว <b>{about(day.flood.start)}–{about(day.flood.end)} น.</b> ลึกสุดราว {cmText(depthCm(day.flood, limit), rough)} ซม. ({bodyWord(depthCm(day.flood, limit))})</p>
+            {day.d !== EVENT.day && <p>น้ำจะ{versus(day.flood.peak)}</p>}
+            <Spots spots={day.spots} rough={rough} />
+          </>
         )}
         <ul className="turns">
           {day.turns.map((x) => (
             <li key={x.t}>
               <b>{clock(x.t)} น.</b>
-              <span>{x.high ? 'น้ำขึ้นสูงสุด แล้วเริ่มลง' : 'น้ำลงต่ำสุด แล้วเริ่มขึ้น'}<small>ทะเลสูง {metres(x.level)} เมตร</small></span>
+              <span>{x.high ? 'น้ำขึ้นสูงสุด แล้วเริ่มลง' : 'น้ำลงต่ำสุด แล้วเริ่มขึ้น'}<small>ระดับ {metres(x.level)} เมตร</small></span>
             </li>
           ))}
         </ul>

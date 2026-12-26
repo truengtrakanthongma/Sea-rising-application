@@ -1,5 +1,6 @@
 /** ภาพตัดขวาง: ทะเล → พื้นแต่ละจุดของโรงเรียน ทุกอย่างหน้าน้ำใช้สเกลเดียวกัน (นักเรียนสูง 120 ซม.) */
-import type { Place } from './forecast.ts'
+import { gate, type Place } from './forecast.ts'
+import { MAIN } from './school.ts'
 
 const W = 390
 const H = 330
@@ -23,8 +24,6 @@ export function Paints() {
       <defs>
         {g('g-water', [[0, '#5fd6d3', 0.72], [0.22, '#17a0ad', 0.78], [1, '#06384a', 0.96]], 190, true)}
         {g('g-ground', [[0, '#31545a'], [1, '#0b2128']], 1)}
-        {g('g-hull', [[0, '#17384f'], [1, '#081b2b']])}
-        {g('g-ray', [[0, '#ffffff', 0.22], [1, '#ffffff', 0]])}
         {g('g-fill', [[0, '#35b9bd'], [1, '#0b5468']])}
         {g('g-over', [[0, '#ff7a5c'], [1, '#d5321f']])}
       </defs>
@@ -105,33 +104,47 @@ const Desk = () => (
     <rect className="b1" x="-22" y={-74 * K - 7} width="28" height="6" rx="2" /><rect className="b2" x="-19" y={-74 * K - 13} width="24" height="6" rx="2" />
   </g>
 )
+/** ม้านั่งสีฟ้า ใช้เป็นไม้วัดได้ */
+const Bench = () => (
+  <g className="bench"><path d={`M-20 0V${-40 * K}M20 0V${-40 * K}`} /><rect x="-29" y={-44 * K} width="58" height="9" rx="3" /></g>
+)
 const Bush = () => <path className="bush" d="M-30 0q-6 -22 12 -26 0 -24 20 -22 16 0 17 18 16 6 11 30z" />
 
 type Props = {
   /** ความลึกที่จุดหลัก (ซม.) ติดลบ = น้ำยังต่ำกว่าพื้น */
   depth: number
   places: Place[]
+  /** ชื่อจุดที่มีน้ำขังหลังน้ำข้างนอกลดแล้ว */
+  pooled?: string[]
   hour?: number
   glide?: boolean
 }
 
-export default function Scene({ depth, places, hour = 10, glide = true }: Props) {
-  const all: Place[] = [{ name: places.length ? 'จุดหลัก' : 'จุดวัดน้ำ', up: 0 }, ...places]
+export default function Scene({ depth, places, pooled = [], hour = 10, glide = true }: Props) {
+  const all: Place[] = [{ name: MAIN, up: 0 }, ...places].sort((a, b) => a.up - b.up)
+  const main = all.findIndex((p) => p.name === MAIN)
+  /** ความลึกที่จุดนั้น จุดที่มีขอบกั้นต้องรอน้ำล้นขอบก่อน */
+  const at = (p: Place) => (depth - gate(p) > 0.5 ? Math.round(depth - p.up) : 0)
+  const word = (p: Place) => (at(p) ? `${at(p)} ซม.` : pooled.includes(p.name) ? 'น้ำขัง' : 'แห้ง')
   const cell = (W - SEA) / all.length
   const mid = (i: number) => SEA + cell * (i + 0.5)
-  const floor = (p: Place) => FLOOR - p.up * K
+  // จุดที่ต่ำกว่าลานต้องไม่ลงไปทับชื่อด้านล่าง จึงยกทั้งภาพขึ้น
+  const base = FLOOR + Math.min(0, all[0].up) * K
+  const floor = (p: Place) => base - p.up * K
   const back = floor(all[all.length - 1])
   // ทางลาดโค้งระหว่างจุด
   const edge = all.map((p, i) => (i ? `C${SEA + cell * i} ${floor(all[i - 1])} ${SEA + cell * i} ${floor(p)} ${SEA + cell * i + 12} ${floor(p)}` : '') + `H${i < all.length - 1 ? SEA + cell * (i + 1) - 12 : W + 4}`).join('')
-  const top = `M${SEA - 6} ${H}C${SEA - 4} ${FLOOR + 40} ${SEA - 6} ${FLOOR} ${SEA + 10} ${FLOOR}${edge}`
-  const said = all.map((p) => `${p.name} ${depth - p.up > 0.5 ? `ลึก ${Math.round(depth - p.up)} เซนติเมตร` : 'แห้ง'}`).join(' ')
+  const top = `M${SEA - 6} ${H}C${SEA - 4} ${floor(all[0]) + 40} ${SEA - 6} ${floor(all[0])} ${SEA + 10} ${floor(all[0])}${edge}`
+  const said = all.map((p) => `${p.name} ${word(p)}`).join(' ')
   const tight = all.length > 2
+  /** ช่องหลังขอบปูนที่น้ำยังไม่ล้นเข้าไป ต้องไม่วาดน้ำข้างนอกทะลุเข้ามา */
+  const shut = all.flatMap((p, i) => (p.rim && !at(p) ? [{ p, x: SEA + cell * i + 9 }] : []))
 
   return (
     <div className={`scene ${phaseOf(hour)}`}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`ภาพระดับน้ำที่โรงเรียน ${said}`}>
         <Orb hour={hour} />
-        <Coast y={FLOOR + 8} />
+        <Coast y={base + 8} />
         <Palm x={W - 196} y={back} s={1.25} />
         <g className="school" transform={`translate(${W - 172} ${back})`}>
           <path className="roof" d="M-12 -58 16 -88h132l28 30z" />
@@ -139,52 +152,20 @@ export default function Scene({ depth, places, hour = 10, glide = true }: Props)
           <path className="pane" d="M12 -44h22v20H12zM42 -44h22v20H42zM100 -44h22v20h-22zM130 -44h22v20h-22zM73 -44h18V0H73z" />
         </g>
         <Palm x={W - 12} y={back} s={1.5} />
-        <g transform={`translate(${mid(0) + (tight ? 16 : 24)} ${FLOOR})`}><Child /></g>
-        {places.map((p, i) => <g key={p.name} transform={`translate(${mid(i + 1)} ${floor(p)})`}>{/ห้อง|อาคาร|อาหาร/.test(p.name) ? <Desk /> : <Bush />}</g>)}
-        <Water y={Math.min(FLOOR + 34, FLOOR - depth * K)} glide={glide} />
+        <g transform={`translate(${mid(main) + (tight ? 16 : 24)} ${base})`}><Child /></g>
+        {all.map((p, i) => i !== main && <g key={p.name} transform={`translate(${mid(i)} ${floor(p)})`}>{p.rim ? <Bench /> : /ห้อง|อาคาร|อาหาร/.test(p.name) ? <Desk /> : <Bush />}</g>)}
+        <clipPath id="g-open"><path clipRule="evenodd" d={`M-99 -99H${W + 99}V${H + 99}H-99z${shut.map(({ x }) => `M${x} -99h${cell - 18}V${H + 99}h${18 - cell}z`).join('')}`} /></clipPath>
+        <g clipPath="url(#g-open)"><Water y={Math.min(base + 34, base - depth * K)} glide={glide} /></g>
+        {shut.map(({ p, x }) => pooled.includes(p.name) && <rect key={p.name} className="pool" x={x} y={floor(p) - p.rim! * K} width={cell - 18} height={p.rim! * K} />)}
         <path d={`${top}V${H + 2}z`} fill="url(#g-ground)" />
         <path className="edge" d={top} />
-        <g transform={`translate(${mid(0) - (tight ? 26 : 34)} ${FLOOR})`}><Staff /></g>
+        {all.map((p, i) => p.rim && <path key={p.name} className="rim" d={`M${SEA + cell * i + 9} ${floor(p)}v${-p.rim * K}M${SEA + cell * (i + 1) - 9} ${floor(p)}v${-p.rim * K}`} />)}
+        <g transform={`translate(${mid(main) - (tight ? 26 : 34)} ${base})`}><Staff /></g>
       </svg>
       <ul style={{ gridTemplateColumns: `${(SEA / W) * 100}% repeat(${all.length}, minmax(0, 1fr))` }}>
         <li>ทะเล</li>
-        {all.map((p) => <li key={p.name}>{p.name}<b>{depth - p.up > 0.5 ? `${Math.round(depth - p.up)} ซม.` : 'แห้ง'}</b></li>)}
+        {all.map((p) => <li key={p.name}>{p.name.replace(/ (?=\d)/g, '\u00a0')}<b>{word(p)}</b></li>)}
       </ul>
-    </div>
-  )
-}
-
-/** ยังไม่รู้ระดับพื้นโรงเรียน: เรือลอยตามระดับทะเลเทียบกับเสาวัด (เมตร) */
-export function SeaScene({ level, high, hour, glide }: { level: number; high: number; hour: number; glide: boolean }) {
-  const y = (m: number) => H - 44 - m * 50
-  return (
-    <div className={`scene ${phaseOf(hour)}`}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`ภาพระดับน้ำทะเล สูง ${level.toFixed(2)} เมตร`}>
-        <Orb hour={hour} />
-        <Coast y={y(0)} />
-        <g className={glide ? 'glide' : ''} style={{ transform: `translate(186px, ${y(level)}px)` }}>
-          <g className="boat">
-            <path className="rope" d="M-10 -86L62 -24M-10 -86L-58 -16M-10 -90V-30" />
-            <path className="cabin" d="M-34 -46q0 -4 4 -4h40q5 0 7 5l8 31h-59z" />
-            <path className="glass" d="M-26 -42h12v12h-12zM-9 -42H4v12H-9zM9 -42h3l4 12H9z" />
-            <path className="deck" d="M-40 -53h58q4 0 4 4h-66q0 -4 4 -4z" />
-            <path d="M-72 -20Q0 -4 58 -16L86 -30Q78 8 52 20H-46Q-68 10 -72 -20z" fill="url(#g-hull)" />
-            <path className="trim" d="M-72 -20Q0 -4 58 -16L86 -30" />
-          </g>
-        </g>
-        <Water y={y(level)} glide={glide} />
-        <g className={glide ? 'glide' : ''} style={{ transform: `translateY(${y(level) + 4}px)` }}>
-          <path d="M120 0h34L96 190H30zM210 0h22l-20 190h-60zM300 0h40l22 190h-70z" fill="url(#g-ray)" />
-        </g>
-        <path d={`M-2 ${y(0)}q90 -14 190 -4t206 -4V${H + 2}H-2z`} fill="url(#g-ground)" />
-        <g className="staff" transform={`translate(38 ${y(0) + 2})`}>
-          <rect x="-15" y={-4 * 50} width="30" height={4 * 50} rx="6" />
-          {Array.from({ length: 19 }, (_, i) => <path key={i} d={`M15 ${-(i + 1) * 10}h${i % 5 === 4 ? -10 : -5}`} />)}
-          {[1, 2, 3].map((m) => <text key={m} className="m" x="2" y={-m * 50 + 6} textAnchor="end">{m}</text>)}
-        </g>
-        <path className="mark" d={`M53 ${y(high)}H${W}`} />
-        <text className="marktext" x={W - 14} y={y(high) - 9} textAnchor="end">สูงสุดของรอบนี้</text>
-      </svg>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { MAX_PLACES, MAX_UP, type Place, sortPlaces } from './forecast.ts'
+import { MAIN } from './school.ts'
 import Scene, { Sky } from './Scene.tsx'
 
 const IDEAS = ['สนาม', 'หน้าห้องเรียน', 'โรงอาหาร']
@@ -15,7 +16,7 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
     const n = name.trim()
     if (!n) return setError('เลือกหรือพิมพ์ชื่อจุดก่อน')
     if (places.some((p) => p.name === n)) return setError('มีจุดนี้แล้ว')
-    if (!up) return setError('ใส่ก่อนว่าน้ำตื้นกว่าจุดหลักกี่เซนติเมตร')
+    if (!up) return setError('ใส่ก่อนว่าน้ำตื้นกว่าลานกี่เซนติเมตร')
     if (Number(up) > MAX_UP) return setError(`ใส่ได้ไม่เกิน ${MAX_UP} ซม.`)
     setPlaces(sortPlaces([...places, { name: n, up: Number(up) }]))
     setName('')
@@ -26,12 +27,12 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
   return (
     <section>
       <h2>พื้นจุดอื่นในโรงเรียน</h2>
-      <p>พื้นไม่เท่ากันไม่เป็นไร เพิ่มจุดที่อยากรู้ได้ {MAX_PLACES} จุด แอปจะบอกแยกว่าน้ำถึงไหน</p>
+      <p>เทียบกับพื้น{MAIN} มีได้ {MAX_PLACES} จุด อยากดูจุดอื่น ให้ลบจุดเดิมก่อนแล้วเพิ่มใหม่</p>
       {places.length > 0 && <div className="card"><Sky hour={10} /><Scene depth={0} places={places} /></div>}
       <ul className="log">
         {places.map((p) => (
           <li key={p.name}>
-            <span><b>{p.name}</b> น้ำตื้นกว่าจุดหลัก {p.up} ซม.</span>
+            <span><b>{p.name}</b> น้ำ{p.up < 0 ? 'ลึก' : 'ตื้น'}กว่าลาน {Math.abs(p.up)} ซม.{p.rim ? ` มีขอบปูนสูง ${p.rim} ซม.` : ''}</span>
             <button type="button" onClick={() => setPlaces(places.filter((x) => x !== p))} aria-label={`ลบ ${p.name}`}>ลบ</button>
           </li>
         ))}
@@ -50,9 +51,9 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
               <input id="place" maxLength={20} value={name} onChange={(e) => setName(e.target.value.replace(/[~|]/g, ''))} placeholder="หรือพิมพ์ชื่อเอง" aria-label="ชื่อจุด" />
             </fieldset>
             <fieldset>
-              <legend>น้ำตื้นกว่าจุดหลักกี่ ซม.</legend>
-              <p>วัดสองจุดเวลาใกล้กันแล้วลบกัน เช่น จุดหลัก 25 จุดนี้ 5 ให้ใส่ 20</p>
-              <input id="up" inputMode="numeric" value={up} onChange={(e) => setUp(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="เช่น 20" aria-label="น้ำตื้นกว่าจุดหลักกี่เซนติเมตร" />
+              <legend>น้ำตื้นกว่า{MAIN} กี่ ซม.</legend>
+              <p>วัดสองจุดเวลาใกล้กันแล้วลบกัน เช่น ลาน 25 จุดนี้ 5 ให้ใส่ 20</p>
+              <input id="up" inputMode="numeric" value={up} onChange={(e) => setUp(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="เช่น 20" aria-label="น้ำตื้นกว่าลานกี่เซนติเมตร" />
             </fieldset>
             {error && <p className="error" role="alert">{error}</p>}
             <button type="submit" className="main">เพิ่มจุดนี้</button>

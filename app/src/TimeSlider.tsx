@@ -1,14 +1,14 @@
 import { type PointerEvent, useRef } from 'react'
 import { clock, DAY, MIN, type Point, relDay, startOfDay } from './engine.ts'
 
-type Props = { pts: Point[]; now: number; t: number; limit: number | null; onPick: (t: number) => void }
+type Props = { pts: Point[]; now: number; t: number; limit: number; onPick: (t: number) => void }
 
 /** ลากนิ้วบนเส้นน้ำขึ้นลงเพื่อเลือกเวลา */
 export default function TimeSlider({ pts, now, t, limit, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const t0 = pts[0].t
   const t1 = pts[pts.length - 1].t
-  const levels = pts.map((p) => p.level).concat(limit ?? [])
+  const levels = pts.map((p) => p.level).concat(limit)
   const lo = Math.min(...levels) - 0.25
   const hi = Math.max(...levels) + 0.15
   const X = (v: number) => ((v - t0) / (t1 - t0)) * 100
@@ -35,10 +35,10 @@ export default function TimeSlider({ pts, now, t, limit, onPick }: Props) {
           aria-label="เลื่อนดูเวลาอื่น" aria-valuetext={`${relDay(t, now)} ${clock(t)} น.`}
         />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {limit !== null && <defs><clipPath id="over"><rect width="100" height={Math.max(0, Y(limit))} /></clipPath></defs>}
+          <defs><clipPath id="over"><rect width="100" height={Math.max(0, Y(limit))} /></clipPath></defs>
           <path fill="url(#g-fill)" d={`${line}V100H0z`} />
-          {limit !== null && <path fill="url(#g-over)" d={`${line}V100H0z`} clipPath="url(#over)" />}
-          {limit !== null && <path className="floor" d={`M0 ${Y(limit)}H100`} />}
+          <path fill="url(#g-over)" d={`${line}V100H0z`} clipPath="url(#over)" />
+          <path className="floor" d={`M0 ${Y(limit)}H100`} />
           <path className="line" d={line} />
           {days.slice(1).map((d) => <path key={d} className="split" d={`M${X(d)} 0V100`} />)}
         </svg>

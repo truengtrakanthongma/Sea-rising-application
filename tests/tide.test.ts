@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calibrate, clock, DAY, departureAt, extremes, fromInput, HOUR, levelAt, monthStart, series, spansAbove, startOfDay } from '../app/src/engine.ts'
-import { fromHash, lasting, legsFrom, placeFloods, toHash } from '../app/src/forecast.ts'
+import { fromHash, lasting, legsFrom, liftCm, peakLag, placeFloods, schoolSeries, toHash, versus } from '../app/src/forecast.ts'
+import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { parseHeader } from '../app/src/noaa.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
@@ -73,7 +74,7 @@ test('ไฟล์ที่ไม่ใช่ NetCDF classic ต้องไม�
 
 test('พื้นสูงต่างกัน: จุดที่สูงกว่าน้ำเข้าช้ากว่า ลดเร็วกว่า และตื้นกว่าเท่ากับส่วนต่าง', () => {
   const pts = [2.5, 3, 3.4, 3, 2.5].map((level, i) => ({ t: i * HOUR, level }))
-  const v = { now: 0, wind: null, limit: 3, lag: 0, places: [{ name: 'สนาม', up: 20 }, { name: 'ห้องเรียน', up: 60 }] }
+  const v = { now: 0, wind: null, limit: 3, lag: 0, rough: false, places: [{ name: 'สนาม', up: 20 }, { name: 'ห้องเรียน', up: 60 }] }
   const [flood] = spansAbove(pts, 3)
   const [field, room] = placeFloods(pts, v, flood)
   assert.ok(Math.abs(field.wet!.start - 1.5 * HOUR) < 1 && Math.abs(field.wet!.end - 2.5 * HOUR) < 1)
@@ -84,6 +85,8 @@ test('พื้นสูงต่างกัน: จุดที่สูงก
 test('ลิงก์แชร์: ส่งไปแล้วอ่านกลับได้เหมือนเดิม และค่าที่ผิดถูกตัดทิ้ง', () => {
   const v = { limit: 3.03, lag: 15, places: [{ name: 'สนาม', up: 10 }, { name: 'หน้าห้องเรียน', up: 20 }] }
   assert.deepEqual(fromHash(toHash(v)), v)
+  const rim = { limit: 3.2, lag: 60, places: [{ name: 'ทางเดิน', up: -10, rim: 15 }] }
+  assert.deepEqual(fromHash(toHash(rim)), rim)
   assert.deepEqual(fromHash('#t=3.03&lag=15'), { limit: 3.03, lag: 15, places: [] })
   assert.deepEqual(fromHash('#t=3&lag=999&p=ก~5|ก~6|ข~-1|ค~999|ง|~3')!, { limit: 3, lag: 0, places: [{ name: 'ก', up: 5 }] })
   assert.equal(fromHash('#t=abc'), null)
@@ -100,4 +103,75 @@ test('ช่วงน้ำขึ้นลง: เริ่มจากช่ว
   assert.equal(lasting(10 * HOUR + 5 * 60_000), '10 ชม. 5 นาที')
   assert.equal(lasting(2 * HOUR), '2 ชม.')
   assert.equal(lasting(0), '1 นาที')
+})
+
+test('จุดที่พื้นต่ำแต่มีขอบกั้น: น้ำเข้าเมื่อล้นขอบ แล้วลึกกว่าลานเท่าส่วนต่างของพื้น', () => {
+  const pts = [2.5, 3, 3.4, 3, 2.5].map((level, i) => ({ t: i * HOUR, level }))
+  const [flood] = spansAbove(pts, 3)
+  const v = { now: 0, wind: null, limit: 3, lag: 0, rough: false, places: [{ name: 'ทางเดิน', up: -10, rim: 30 }] }
+  const spots = placeFloods(pts, v, flood)
+  assert.ok(Math.abs(spots[0].wet!.start - 1.5 * HOUR) < 1)
+  assert.equal(spots[0].wet!.cm, 50)
+  assert.equal(liftCm(flood, spots, v), 80)
+  // น้ำไม่ถึงขอบ ต้องไม่บอกว่าท่วม
+  assert.equal(placeFloods(pts, { ...v, places: [{ name: 'ทางเดิน', up: -10, rim: 60 }] }, flood)[0].wet, null)
+})
+
+test('เวลาน้ำสูงสุดที่โรงเรียนบอกได้ว่ามาช้ากว่าทะเลกี่นาที', () => {
+  const day = fromInput('2026-12-26T00:00')
+  const high = extremes(series(day, day + 24 * HOUR, null)).find((x) => x.high)!
+  assert.equal(peakLag(high.t + 80 * 60_000, null), 80)
+  assert.equal(peakLag(high.t - 10 * 60_000, null), 0)
+  assert.equal(peakLag(high.t + 6 * HOUR, null), null)
+})
+
+test('เทียบกับวันที่น้ำท่วม 26 ธ.ค. 2569', () => {
+  assert.equal(versus(3.39), 'สูงกว่าวันที่ 26 ธ.ค. 69 อยู่ 8 ซม.')
+  assert.equal(versus(3.13, true), 'ต่ำกว่า 18 ซม.')
+  assert.equal(versus(3.31), 'ใกล้เคียงวันที่ 26 ธ.ค. 69')
+})
+
+/** คำตอบจำลองตามรูปแบบของ Open-Meteo: เวลาเป็นวินาที ฝนเป็นของชั่วโมงก่อนหน้า */
+const T0 = fromInput('2026-12-27T00:00')
+const meteo = (a: (number | null)[], b: (number | null)[]) => ({
+  time: a.map((_, i) => (T0 + i * HOUR) / 1000),
+  precipitation_ecmwf_ifs025: a, precipitation_gfs_global: b, precipitation_icon_global: a.map(() => null),
+  wind_speed_10m_ecmwf_ifs025: a.map((_, i) => 10 + i), wind_gusts_10m_ecmwf_ifs025: a.map(() => null), wind_direction_10m_ecmwf_ifs025: a.map(() => 45),
+}) as unknown as Parameters<typeof parseRain>[0]
+
+test('อ่านพยากรณ์ฝน: ชั่วโมงตรงกับที่ตกจริง และแบบจำลองที่ขาดข้อมูลไม่ทำให้ฝนหายไป', () => {
+  const r = parseRain(meteo([0, 6, 0, null], [0, 2, 0, 4]), 0)
+  assert.equal(r.mm.length, 2)
+  // ฝนที่ระบุเวลา 01:00 คือฝนที่ตก 00:00–01:00
+  assert.deepEqual(weather(r, T0, T0 + HOUR), { mm: 4, lo: 2, hi: 6, wettest: T0, wind: 11, from: 45, gust: 0 })
+  assert.deepEqual(r.mm[0][3], 4)
+  assert.equal(weather(r, T0 + 5 * HOUR, T0 + 6 * HOUR), null)
+  assert.throws(() => parseRain(meteo([null], [null]), 0))
+})
+
+test('น้ำฝนค้าง: ตกคงที่แล้วถึงจุดสมดุล หยุดตกแล้วระบายหมด และไม่มีฝนไม่มีผล', () => {
+  const steady = parseRain(meteo(Array(30).fill(10), Array(30).fill(20)), 0)
+  // สมดุล = ฝนต่อชั่วโมง × lag (1.5 ชม.) × 0.2 ซม. ต่อ มม.
+  const now = rainLift(steady, 90)(T0 + 28 * HOUR)
+  assert.ok(Math.abs(now.mid - 15 * 1.5 * 0.2) < 0.01)
+  assert.ok(Math.abs(now.hi - 20 * 1.5 * 0.2) < 0.01)
+  assert.ok(rainLift(steady, 90)(T0 + 45 * HOUR).mid < 0.01)
+  assert.equal(rainLift(steady, 90)(T0 - 2 * HOUR).mid, 0)
+  assert.equal(rainLift(null, 90)(T0).mid, 0)
+  // ต่อเนื่องข้ามรอยต่อชั่วโมง
+  const f = rainLift(parseRain(meteo([0, 30, 0, 0], [0, 30, 0, 0]), 0), 90)
+  assert.ok(Math.abs(f(T0 + HOUR - 1).mid - f(T0 + HOUR + 1).mid) < 0.001)
+})
+
+test('ฝนเพิ่มระดับน้ำที่โรงเรียน และน้ำมาช้ากว่าทะเลตาม lag', () => {
+  const rain = parseRain(meteo(Array(30).fill(30), Array(30).fill(30)), 0)
+  const at = (o: object) => schoolSeries({ wind: null, rain: null, lag: 90, ...o }, T0 + 12 * HOUR, T0 + 13 * HOUR)[0]
+  assert.equal(at({}).t, T0 + 12 * HOUR)
+  assert.ok(Math.abs(at({}).level - levelAt(T0 + 10.5 * HOUR, null)) < 0.002)
+  assert.ok(Math.abs(at({ rain }).level - at({}).level - 0.09) < 0.001)
+})
+
+test('คำบอกฝนและทิศลม', () => {
+  assert.deepEqual([0, 5, 20, 60, 100].map(rainWord), ['ไม่มีฝน', 'ฝนเล็กน้อย', 'ฝนปานกลาง', 'ฝนหนัก', 'ฝนหนักมาก'])
+  assert.deepEqual([0, 45, 100, 350].map(side), ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'เหนือ'])
 })
