@@ -102,13 +102,13 @@ export function spansAbove(pts: Point[], limit: number): Span[] {
 
 /* ---------- บันทึกน้ำที่โรงเรียน → ระดับทะเลที่น้ำเริ่มเข้าโรงเรียน ---------- */
 
-/** depth = ความลึกที่จุดวัดของโรงเรียน (ซม.) 0 คือน้ำเพิ่งมาถึง · wind = ผลของลมจาก NOAA ตอนนั้น (null = ไม่มีข้อมูล ถือว่าปกติของฤดู) · rain = น้ำฝนที่ค้างตอนนั้น (ซม.) */
-export type Entry = { id: string; t: number; depth: number; note: string; wind: number | null; rain?: number }
+/** depth = ความลึกที่จุดวัดของโรงเรียน (ซม.) 0 คือน้ำเพิ่งมาถึง · wind = ผลของลมจาก NOAA ตอนนั้น (null = ไม่มีข้อมูล ถือว่าปกติของฤดู) · rain = น้ำฝนที่ค้างตอนนั้น · gauge = ที่ปรับตามเครื่องวัดจริงตอนนั้น (ซม.) */
+export type Entry = { id: string; t: number; depth: number; note: string; wind: number | null; rain?: number; gauge?: number }
 
 export const seaDuring = (e: Entry, lagMin: number) => {
   const t = e.t - lagMin * MIN
   const s = seasonAt(t)
-  return tideAt(t) + s + (e.wind === null ? 0 : anomaly(e.wind, s)) + (e.rain ?? 0) / 100
+  return tideAt(t) + s + (e.wind === null ? 0 : anomaly(e.wind, s)) + ((e.rain ?? 0) + (e.gauge ?? 0)) / 100
 }
 
 /** ค่ากลางของทุกบันทึก และครึ่งหนึ่งของช่วงที่บันทึกต่างกัน (เมตร) */

@@ -4,6 +4,7 @@ import { calibrate, clock, DAY, departureAt, extremes, fromInput, HOUR, levelAt,
 import { cmText, deepAt, fromHash, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, schoolSeries, toHash, versus, wetSpans } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
+import { GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
 import { parseHeader } from '../app/src/noaa.ts'
 import { EVENT, PRESET } from '../app/src/school.ts'
 
@@ -135,6 +136,46 @@ test('จุดที่ต่ำกว่าลาน: มีน้ำก่อ
 test('ความลึกที่กะไว้บอกเป็นช่วง วันต่อ ๆ ไปช่วงกว้างกว่า', () => {
   assert.deepEqual([cmText(20, true), cmText(20, true, true), cmText(3, true), cmText(20, false, true)], ['15–25', '12–28', '0–8', '20'])
   assert.deepEqual([isLater(fromInput('2026-12-27T00:00'), fromInput('2026-12-26T23:59')), isLater(fromInput('2026-12-26T23:59'), fromInput('2026-12-26T00:00'))], [true, false])
+})
+
+test('เครื่องวัดจริง: ตัดค่าว่างและค่ากระโดด', () => {
+  const row = (at: string, value: number | null) => ({ datetime: `2026-12-26 ${at}`, value })
+  const g = parseGauge([row('12:00', 2.7), row('12:10', null), row('12:20', 2.72), row('12:30', 10.11), row('12:40', 0.1), row('12:50', 2.74), row('13:00', 2.75)], 5)
+  assert.deepEqual(g.points.map((p) => p.level), [2.7, 2.72, 2.74, 2.75])
+  assert.equal(g.points[0].t, fromInput('2026-12-26T12:00'))
+  assert.throws(() => parseGauge([row('12:00', null)], 0))
+})
+
+test('เครื่องวัดจริง: ปรับระดับให้ตรงกับที่วัด แล้วค่อย ๆ จาง มีขอบเขตกันน้ำหลากและเครื่องเสีย', () => {
+  const at = fromInput('2026-12-26T13:00')
+  const made = (off: number) => ({ got: 0, points: Array.from({ length: 13 }, (_, i) => at + (i - 12) * 10 * 60_000).map((t) => ({ t, level: levelAt(t - GAUGE.lag * 60_000, null) - GAUGE.zero + off })) })
+  const fix = (off: number, lag = GAUGE.lag) => gaugeFix(made(off), null, lag)
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ${b}`)
+  near(fix(0.05)(at), 0.05)
+  near(fix(0.05)(at - 45 * 60_000), 0.05)
+  near(fix(0.05, 100)(at + 30 * 60_000), 0.05)
+  assert.ok(fix(0.05)(at + 2 * HOUR) < 0.03 && fix(0.05)(at + 2 * HOUR) > 0.025)
+  assert.ok(Math.abs(fix(0.05)(at + DAY) - 0.02) < 0.001)
+  near(fix(0.05)(at + 5 * DAY), 0)
+  // น้ำหลากจากต้นคลองปรับขึ้นได้ไม่เกิน 20 ซม. ปรับลงไม่เกิน 10 ซม. ค่าที่ต่ำผิดปกติไม่ใช้เลย
+  near(fix(0.8)(at), 0.2)
+  near(fix(-0.25)(at), -0.1)
+  assert.equal(fix(-0.6)(at), 0)
+  assert.equal(gaugeFix(null, null, 70)(at), 0)
+  assert.equal(reading(made(0.8), null).odd, true)
+  // ก่อนมีค่าแรก ค่อย ๆ เข้าหา ไม่กระโดด
+  near(fix(0.06)(at - 2.5 * HOUR), 0.03)
+  const base = { wind: null, rain: null, lag: 70 }
+  const [a, b] = [null, made(0.05)].map((gauge) => schoolSeries({ ...base, gauge }, at, at + HOUR)[0].level)
+  near(b - a, 0.05)
+})
+
+test('เครื่องวัดจริง: สรุปว่าขึ้น ลง หรือทรงตัว และสูงสุดวันนี้เทียบเมื่อวาน', () => {
+  const t = fromInput('2026-12-26T13:00')
+  const g = { got: 0, points: [{ t: t - DAY, level: 2.6 }, ...[2.7, 2.78, 2.76, 2.74, 2.72, 2.7].map((level, i) => ({ t: t + i * 10 * 60_000, level }))] }
+  const r = reading(g, null)
+  assert.deepEqual([r.top.level, r.prev!.level, r.last.level, r.speed], [2.78, 2.6, 2.7, -12])
+  assert.deepEqual([moving(-12), moving(2), moving(8), moving(null)], ['น้ำกำลังลงชั่วโมงละ 12 ซม.', 'น้ำทรงตัว', 'น้ำกำลังขึ้นชั่วโมงละ 8 ซม.', ''])
 })
 
 test('ค่าตั้งต้นของโรงเรียนตรงกับที่เห็นวันที่ 26 ธ.ค. 2569', () => {

@@ -1,10 +1,10 @@
 import { type PointerEvent, useRef } from 'react'
-import { clock, DAY, MIN, type Point, relDay, startOfDay } from './engine.ts'
+import { clock, DAY, HOUR, MIN, type Point, relDay, startOfDay } from './engine.ts'
 
-type Props = { pts: Point[]; now: number; t: number; limit: number; onPick: (t: number) => void }
+type Props = { pts: Point[]; now: number; t: number; limit: number; real: Point[]; onPick: (t: number) => void }
 
 /** ลากนิ้วบนเส้นน้ำขึ้นลงเพื่อเลือกเวลา */
-export default function TimeSlider({ pts, now, t, limit, onPick }: Props) {
+export default function TimeSlider({ pts, now, t, limit, real, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const t0 = pts[0].t
   const t1 = pts[pts.length - 1].t
@@ -13,7 +13,8 @@ export default function TimeSlider({ pts, now, t, limit, onPick }: Props) {
   const hi = Math.max(...levels) + 0.15
   const X = (v: number) => ((v - t0) / (t1 - t0)) * 100
   const Y = (v: number) => ((hi - v) / (hi - lo)) * 100
-  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(2)} ${Y(p.level).toFixed(2)}`).join('')
+  const path = (ps: Point[]) => ps.map((p, i) => `${i && p.t - ps[i - 1].t < HOUR ? 'L' : 'M'}${X(p.t).toFixed(2)} ${Y(p.level).toFixed(2)}`).join('')
+  const line = path(pts)
   const at = pts[Math.max(0, Math.min(pts.length - 1, Math.round(((t - t0) / (t1 - t0)) * (pts.length - 1))))]
 
   const days: number[] = []
@@ -40,6 +41,7 @@ export default function TimeSlider({ pts, now, t, limit, onPick }: Props) {
           <path fill="url(#g-over)" d={`${line}V100H0z`} clipPath="url(#over)" />
           <path className="floor" d={`M0 ${Y(limit)}H100`} />
           <path className="line" d={line} />
+          <path className="real" d={path(real.filter((p) => p.t >= t0 && p.t <= now))} />
           {days.slice(1).map((d) => <path key={d} className="split" d={`M${X(d)} 0V100`} />)}
         </svg>
         <i className="needle" style={{ left: `${X(t)}%` }} />

@@ -7,7 +7,7 @@ import Spots from './Spots.tsx'
 import { bodyWord, depthCm, highest, riskOf, wordOf } from './status.ts'
 
 export default function CalendarTab(v: View) {
-  const { now, wind, rain, limit, lag, places, rough } = v
+  const { now, wind, rain, gauge, limit, lag, places, rough } = v
   const [add, setAdd] = useState(0)
   const today = startOfDay(now)
   const [picked, setPicked] = useState(today)
@@ -15,7 +15,7 @@ export default function CalendarTab(v: View) {
   const end = monthStart(now, add + 1)
 
   const days = useMemo(() => {
-    const pts = schoolSeries({ wind, rain, lag }, start - DAY, end + DAY)
+    const pts = schoolSeries({ wind, rain, gauge, lag }, start - DAY, end + DAY)
     const turns = extremes(pts)
     const floods = spansAbove(pts, limit)
     return Array.from({ length: Math.round((end - start) / DAY) }, (_, i) => {
@@ -24,7 +24,7 @@ export default function CalendarTab(v: View) {
       const flood = floods.find((s) => s.peakT >= d && s.peakT < d + DAY)
       return { d, top: highest(of), turns: of, flood, spots: placeFloods(pts, { limit, places }, flood ?? null) }
     })
-  }, [start, end, wind, rain, limit, lag, places])
+  }, [start, end, wind, rain, gauge, limit, lag, places])
 
   function month(n: number) {
     setAdd(n)

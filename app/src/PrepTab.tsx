@@ -6,9 +6,9 @@ import { useLocalStorage } from './useLocalStorage.ts'
 
 /** ต้องทำอะไรก่อน ระหว่าง และหลังน้ำท่วม ติ๊กแล้วจำไว้เฉพาะรอบนั้น */
 export default function PrepTab(v: View) {
-  const { now, wind, rain, limit, lag, places, rough } = v
+  const { now, wind, rain, gauge, limit, lag, places, rough } = v
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { pts, floods } = useMemo(() => compute(v), [now, wind, rain, limit, lag, places, rough])
+  const { pts, floods } = useMemo(() => compute(v), [now, wind, rain, gauge, limit, lag, places, rough])
   const [done, setDone] = useLocalStorage<string[]>('tide-done', [])
 
   const inside = floods.find((s) => s.start <= now && s.end > now) ?? null

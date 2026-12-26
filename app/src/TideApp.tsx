@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import CalendarTab from './CalendarTab.tsx'
-import { calibrate, DAY, type Entry, HOUR, type Surge } from './engine.ts'
+import { calibrate, DAY, type Entry, HOUR, MIN, type Surge } from './engine.ts'
 import { fromHash, type Place, summary, toHash } from './forecast.ts'
+import { fetchGauge, type Gauge } from './gauge.ts'
 import { useFeed, useNow, useUpdate } from './live.ts'
 import { fetchSurge, isFresh } from './noaa.ts'
 import { fetchRain, type Rain } from './rain.ts'
@@ -37,6 +38,7 @@ export default function TideApp() {
   const [surge, windState] = useFeed<Surge>('tide-surge', () => fetchSurge(Date.now()), (x) => isFresh(x, Date.now()), now)
   // แบบจำลองฝนอัปเดตเร็วสุดทุกชั่วโมง
   const [rain, rainState] = useFeed<Rain>('tide-rain', () => fetchRain(Date.now()), (x) => Date.now() - x.got < HOUR / 2, now)
+  const [gauge, gaugeState] = useFeed<Gauge>('tide-gauge', () => fetchGauge(Date.now()), (x) => Date.now() - x.got < 5 * MIN, now)
   const [toast, setToast] = useState('')
 
   useEffect(() => {
@@ -62,13 +64,14 @@ export default function TideApp() {
   // พยากรณ์ที่เก็บไว้ใช้ได้จนกว่าจะพ้นช่วงของมัน
   const wind = surge && surge.points[surge.points.length - 1].t > now ? surge : null
   const wet = rain && now - rain.got < DAY ? rain : null
+  const real = gauge && now - gauge.points[gauge.points.length - 1].t < DAY ? gauge : null
   const waiting = (windState === 'loading' && !wind) || (rainState === 'loading' && !wet)
   const missing = [windState === 'error' && 'ลม', rainState === 'error' && 'ฝน'].filter(Boolean).join('และ')
   const known = useMemo(() => calibrate(entries, lag)?.level ?? shared, [entries, lag, shared])
   const limit = known ?? PRESET.limit
   // จุดที่มากับลิงก์อาจว่างเปล่าโดยตั้งใจ ค่าตั้งต้นใช้เมื่อยังไม่มีใครตั้งเลย
   const places = ownPlaces.length ? ownPlaces : sharedPlaces.length || (shared !== null && !entries.length) ? sharedPlaces : PRESET.places
-  const view = { now, wind, rain: wet, limit, lag, places, rough: known === null && PRESET.rough }
+  const view = { now, wind, rain: wet, gauge: real, limit, lag, places, rough: known === null && PRESET.rough }
 
   function go(id: TabId) {
     setTab(id)
@@ -96,7 +99,7 @@ export default function TideApp() {
         <button type="button" onClick={share} disabled={waiting}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500 12 3.500l4 4M5 12v7h14v-7" /></svg>ส่งต่อ</button>
       </header>
       <main>
-        {tab === 'today' && <TodayTab {...view} waiting={waiting} missing={missing} go={go} />}
+        {tab === 'today' && <TodayTab {...view} gaugeState={gaugeState} waiting={waiting} missing={missing} go={go} />}
         {tab === 'detail' && <DetailTab {...view} waiting={waiting} />}
         {tab === 'prep' && <PrepTab {...view} />}
         {tab === 'calendar' && <CalendarTab {...view} />}

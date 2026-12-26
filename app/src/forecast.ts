@@ -1,6 +1,7 @@
 /** สรุปพยากรณ์เป็นคำตอบเดียว: จะเกิดอะไร กี่โมง */
 import { SCHOOL_NAME } from './constants.ts'
 import { about, clock, DAY, dayFull, type Extreme, extremes, HOUR, metres, MIN, type Point, relDay, series, type Span, spansAbove, startOfDay, type Surge, wallClock } from './engine.ts'
+import { type Gauge, GAUGE, gaugeFix, moving, reading } from './gauge.ts'
 import { type Rain, rainLift } from './rain.ts'
 import { EVENT, LATER_CM, MAIN, ROUGH_CM } from './school.ts'
 import { bodyWord, depthCm, highest, type Risk, riskOf, wordOf } from './status.ts'
@@ -15,7 +16,7 @@ export const MAX_PLACES = 8
 export const MAX_UP = 100
 
 /** rough = ยังใช้ค่าตั้งต้นที่กะจากภาพ ไม่ใช่ค่าที่วัดจริง */
-export type View = { now: number; wind: Surge | null; rain: Rain | null; limit: number; lag: number; places: Place[]; rough: boolean }
+export type View = { now: number; wind: Surge | null; rain: Rain | null; gauge: Gauge | null; limit: number; lag: number; places: Place[]; rough: boolean }
 
 /** ความลึกสำหรับแสดง ถ้ายังเป็นค่ากะ บอกเป็นช่วง later = ของวันต่อ ๆ ไป ซึ่งคลาดได้มากกว่า */
 export const cmText = (cm: number, rough: boolean, later = false) => {
@@ -32,12 +33,13 @@ export const deepAt = (p: Place, depth: number) => (depth - gate(p) > 0.5 ? Math
 /** short = คำบนปุ่ม */
 type Step = { t: number; text: string; short: string; note?: string }
 
-/** น้ำที่โรงเรียนตามเวลาจริงที่โรงเรียน = ทะเลเมื่อ lag นาทีก่อน + น้ำฝนที่ยังระบายไม่หมด (เมตร) */
-export function schoolSeries({ wind, rain, lag }: Pick<View, 'wind' | 'rain' | 'lag'>, start: number, end: number): Point[] {
+/** น้ำที่โรงเรียนตามเวลาจริงที่โรงเรียน = ทะเลเมื่อ lag นาทีก่อน + น้ำฝนที่ยังระบายไม่หมด แล้วปรับตามเครื่องวัดจริง (เมตร) */
+export function schoolSeries({ wind, rain, gauge, lag }: Pick<View, 'wind' | 'rain' | 'gauge' | 'lag'>, start: number, end: number): Point[] {
   const lift = rainLift(rain, lag)
+  const fix = gaugeFix(gauge, wind, lag)
   return series(start - lag * MIN, end - lag * MIN, wind).map((p) => {
     const t = p.t + lag * MIN
-    return { t, level: p.level + lift(t).mid / 100 }
+    return { t, level: p.level + lift(t).mid / 100 + fix(t) }
   })
 }
 
@@ -150,7 +152,7 @@ export const sortPlaces = (p: Place[]) => [...p].sort((a, b) => a.up - b.up)
 let last: { key: unknown[]; pts: Point[]; turns: Extreme[] } | null = null
 /** เส้นน้ำ 10 วัน คำนวณใหม่เมื่อข้ามวันหรือได้ข้อมูลใหม่เท่านั้น หน้าจอจึงเดินตามเวลาจริงได้โดยเครื่องไม่หนืด */
 function curve(v: View, today: number) {
-  const key = [today, v.wind, v.rain, v.lag]
+  const key = [today, v.wind, v.rain, v.gauge, v.lag]
   if (!last || last.key.some((k, i) => k !== key[i])) {
     const pts = schoolSeries(v, today - DAY, today + 9 * DAY)
     last = { key, pts, turns: extremes(pts) }
@@ -183,11 +185,13 @@ export function summary(v: View) {
     ...(dry.length ? [`• น้ำไม่น่าถึง: ${dry.join(', ')}`] : []),
   ]
   const at = (t: number) => `${relDay(t, v.now)} ${clock(t)} น.`
+  const real = v.gauge && reading(v.gauge, v.wind)
   return [
     `น้ำทะเลหนุน ${SCHOOL_NAME}`,
     `(ดูเมื่อ ${dayFull(v.now)} ${wallClock(v.now)} น.)`,
     '',
     title,
+    ...(real ? [`เครื่องวัดจริงที่${GAUGE.name} ${clock(real.last.t)} น. ${moving(real.speed)}`] : []),
     ...(flood && startOfDay(flood.peakT) !== EVENT.day ? [`น้ำจะ${versus(flood.peak)}`] : []),
     ...steps.map((s) => `• ${relDay(s.t, v.now)} ราว ${about(s.t)} น. ${s.text}${s.note ? ` ${s.note}` : ''}`),
     ...(list === spots ? each : []),

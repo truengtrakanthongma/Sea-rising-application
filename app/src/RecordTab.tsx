@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { calibrate, clock, dayShort, type Entry, fromInput, MIN, seaDuring } from './engine.ts'
 import { gate, peakLag, type View } from './forecast.ts'
+import { gaugeFix } from './gauge.ts'
 import { fetchPastSurge } from './noaa.ts'
 import Places from './Places.tsx'
 import { rainLift } from './rain.ts'
@@ -21,7 +22,7 @@ type Props = View & {
 
 const sorted = (e: Entry[]) => [...e].sort((a, b) => b.t - a.t)
 
-export default function RecordTab({ entries, setEntries, wind, rain, lag, setLag, places, setPlaces, fromShare, onDone, toast }: Props) {
+export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag, setLag, places, setPlaces, fromShare, onDone, toast }: Props) {
   const spots = [{ name: MAIN, up: 0 }, ...places]
   const [where, setWhere] = useState(MAIN)
   const [peak, setPeak] = useState(false)
@@ -55,7 +56,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, lag, setLag
     setBusy(true)
     const blown = await fetchPastSurge(t - late * MIN).catch(() => null)
     setBusy(false)
-    const entry: Entry = { id: newId(), t, depth: depth + spot.up, note: spot.up ? `วัดที่${spot.name} ${depth} ซม.` : '', wind: blown, rain: Math.round(rainLift(rain, late)(t).mid * 10) / 10 }
+    const entry: Entry = { id: newId(), t, depth: depth + spot.up, note: spot.up ? `วัดที่${spot.name} ${depth} ซม.` : '', wind: blown, rain: Math.round(rainLift(rain, late)(t).mid * 10) / 10, gauge: Math.round(gaugeFix(gauge, wind, late)(t) * 1000) / 10 }
     // บันทึกผิดครั้งเดียวทำให้แอปเตือนผิดทุกวัน จึงถามก่อน
     if (calibrate([entry], late)!.level < COMMON_LEVEL) setDoubt({ entry, late })
     else commit(entry, late)

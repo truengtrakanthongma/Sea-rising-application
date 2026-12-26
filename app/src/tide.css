@@ -139,6 +139,8 @@ header.over button { background: rgba(3, 32, 46, .38); }
 .track svg { display: block; width: 100%; height: 100%; }
 .track path { vector-effect: non-scaling-stroke; }
 .line { fill: none; stroke: light-dark(#0b6b80, #8fe3de); stroke-width: 2.5; }
+a { color: inherit; }
+.real { fill: none; stroke: var(--ink); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
 .floor { stroke: var(--alarm-ink); stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; }
 .split { stroke: var(--soft); stroke-width: 1; opacity: .5; }
 .track input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
@@ -190,6 +192,9 @@ h3 { margin: 0; font-size: 21px; line-height: 1.4; font-weight: 600; }
 .levels u { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--alarm-ink); }
 
 /* จุดกะพริบบอกว่ากำลังเดินตามเวลาจริง */
+.gauge { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; margin-top: 4px; font-size: 20px; }
+.gauge strong { font-size: 52px; line-height: 1.15; font-weight: 300; font-variant-numeric: tabular-nums; }
+.gauge small { margin-left: 6px; font-size: 20px; font-weight: 400; }
 .live { font-variant-numeric: tabular-nums; }
 .live::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #ff6f52; animation: beat 2s ease-in-out infinite; }
 @keyframes beat { 50% { opacity: .35; } }

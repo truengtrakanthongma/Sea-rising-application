@@ -2,6 +2,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { about, clock, DAY, dayFull, dayShort, departureAt, DOW_SHORT, HOUR, metres, MIN, relDay, seasonAt, type Span, startOfDay, thaiDate, thaiDow, tideAt } from './engine.ts'
 import { cmText, compute, gate, isLater, lasting, placeFloods, schoolSeries, versus, type View } from './forecast.ts'
 import { WIND_GAIN } from './constants.ts'
+import { atSchool, GAUGE, gaugeFix } from './gauge.ts'
 import { rainLift, rainWord, side, weather } from './rain.ts'
 import { CAUSES, EVENT, EVENT_PLACES, EVENT_TIMES, MAIN, LATER_CM, PRESET, RAIN_CM_PER_10MM, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import Spots from './Spots.tsx'
@@ -22,18 +23,19 @@ const Row = ({ name, note, children }: { name: string; note?: ReactNode; childre
 
 /** ทุกตัวเลขที่แอปใช้ และสิ่งที่รู้จากวันที่น้ำท่วมจริง */
 export default function DetailTab(v: View & { waiting: boolean }) {
-  const { now, wind, rain, limit, lag, places, rough } = v
+  const { now, wind, rain, gauge, limit, lag, places, rough } = v
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { today, pts, turns, floods } = useMemo(() => compute(v), [now, wind, rain, limit, lag, places, rough])
+  const { today, pts, turns, floods } = useMemo(() => compute(v), [now, wind, rain, gauge, limit, lag, places, rough])
   const lift = useMemo(() => rainLift(rain, lag), [rain, lag])
+  const fix = useMemo(() => gaugeFix(gauge, wind, lag), [gauge, wind, lag])
   const [day, setDay] = useState(today)
 
   /** แยกระดับน้ำที่โรงเรียนตอน t ออกเป็นทีละส่วน (เมตร) */
   const parts = (t: number) => {
     const sea = t - lag * MIN
     const season = seasonAt(sea)
-    const p = { tide: tideAt(sea), season, wind: departureAt(sea, wind, season), rain: lift(t).mid / 100 }
-    return { ...p, sea: p.tide + p.season + p.wind, all: p.tide + p.season + p.wind + p.rain }
+    const p = { tide: tideAt(sea), season, wind: departureAt(sea, wind, season), rain: lift(t).mid / 100, fix: fix(t) }
+    return { ...p, sea: p.tide + p.season + p.wind, all: p.tide + p.season + p.wind + p.rain + p.fix }
   }
   const here = parts(now)
   const depth = Math.round((here.all - limit) * 100)
@@ -42,9 +44,10 @@ export default function DetailTab(v: View & { waiting: boolean }) {
   const next = floods.filter((s) => s.end > now && s.start < now + 7 * DAY)
   const days = Array.from({ length: 7 }, (_, i) => today + i * DAY).map((d) => ({ d, top: highest(turns.filter((x) => x.t >= d && x.t < d + DAY)), sky: weather(rain, d, d + DAY) }))
   const hours = useMemo(() => {
-    const all = schoolSeries({ wind, rain, lag }, day - HOUR, day + DAY).filter((p) => (p.t - day) % HOUR === 0 && p.t < day + DAY)
+    const all = schoolSeries({ wind, rain, gauge, lag }, day - HOUR, day + DAY).filter((p) => (p.t - day) % HOUR === 0 && p.t < day + DAY)
     return all.slice(1).map((p, i) => ({ t: p.t, level: p.level, change: Math.round((p.level - all[i].level) * 100), cm: Math.round((p.level - limit) * 100), mm: weather(rain, p.t, p.t + HOUR)?.mm }))
-  }, [day, wind, rain, lag, limit])
+  }, [day, wind, rain, gauge, lag, limit])
+  const real = gauge ? atSchool(gauge, lag).slice(-8).map((p, i, a) => ({ t: p.t, level: p.level - GAUGE.zero, change: i ? Math.round((p.level - a[i - 1].level) * 100) : null, cm: Math.round((p.level - limit) * 100) })).slice(1).reverse() : []
 
   /** บวกทีละบรรทัดจนได้ความลึก */
   const sum = (f: Span) => {
@@ -57,6 +60,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
           <tr><th scope="row">ฤดูกาล</th><td>{signed(p.season)}</td></tr>
           <tr><th scope="row">ลมและความกดอากาศ</th><td>{wind ? signed(p.wind) : 'ไม่มีข้อมูล'}</td></tr>
           <tr><th scope="row">ฝนที่ยังระบายไม่หมด</th><td>{rain ? signed(p.rain) : 'ไม่มีข้อมูล'}</td></tr>
+          <tr><th scope="row">ปรับตามเครื่องวัดจริง</th><td>{gauge ? signed(p.fix) : 'ไม่มีข้อมูล'}</td></tr>
           <tr className="total"><th scope="row">น้ำสูงสุดที่โรงเรียน</th><td>{metres(p.all)}</td></tr>
           <tr><th scope="row">หักระดับพื้น{MAIN}</th><td>−{limit.toFixed(2)}</td></tr>
           <tr className="total"><th scope="row">ลึก (เมตร)</th><td>{metres(p.all - limit)}</td></tr>
@@ -80,6 +84,27 @@ export default function DetailTab(v: View & { waiting: boolean }) {
           <Row name="ระดับทะเล" note="เหนือระดับน้ำลงต่ำที่สุด">{metres(parts(now + lag * MIN).sea)} ม.</Row>
         </dl>
       </section>
+
+      {real.length > 0 && (
+        <section>
+          <h2>เครื่องวัดน้ำจริง</h2>
+          <table>
+            <caption>{GAUGE.name} อ.สวี {relDay(real[0].t, now)}</caption>
+            <thead><tr><th scope="col">เวลา</th><th scope="col">วัดได้ (ม.)</th><th scope="col">ขึ้นลง (ซม.)</th><th scope="col">เทียบที่ลาน (ซม.)</th></tr></thead>
+            <tbody>
+              {real.map((r) => (
+                <tr key={r.t} className={r.cm > 0 ? 'flood' : ''}>
+                  <th scope="row">{clock(r.t)}</th>
+                  <td>{r.level.toFixed(2)}</td>
+                  <td>{!r.change ? '0' : r.change > 0 ? `+${r.change}` : `−${-r.change}`}</td>
+                  <td>{r.cm > 0 ? r.cm : 'แห้ง'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="fine">ข้อมูลจาก<a href="https://www.thaiwater.net/" target="_blank" rel="noreferrer">คลังข้อมูลน้ำแห่งชาติ</a> สถานีสวี 1 ของสถาบันสารสนเทศทรัพยากรน้ำ (สสน.) ระดับใช้คนละศูนย์กับแอป แอปบวก {GAUGE.zero} ม. ก่อนเทียบ</p>
+        </section>
+      )}
 
       <section>
         <h2>น้ำท่วมใน 7 วันข้างหน้า</h2>
@@ -184,6 +209,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
         <dl className="tall">
           <Row name="เวลาและระดับน้ำทะเล">ค่อนข้างแม่น คิดจากตารางน้ำสถานีเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์ กองทัพเรือ ระดับใช้ศูนย์เดียวกับตาราง</Row>
           <Row name="ผลของลม">ปานกลาง ใช้พยากรณ์ NOAA {wind ? `รอบ ${dayShort(wind.cycle)} ${clock(wind.cycle)} น.` : 'ซึ่งตอนนี้ยังดึงไม่ได้'} คูณ {WIND_GAIN} เพราะเทียบกับเครื่องวัดน้ำทะเลจริงของกรมทรัพยากรธรณีที่หลังสวนและประจวบคีรีขันธ์ช่วงมรสุมแล้ว NOAA บอกต่ำไป พยากรณ์ล่วงหน้า 1 วันยังคลาดได้ราว 7 ซม.</Row>
+          <Row name="เครื่องวัดที่คลองสวี">เป็นน้ำจริง แต่อยู่คนละที่กับโรงเรียน เทียบ 29 วันแล้วน้ำขึ้นสูงสุดช้ากว่าทะเลราว 70 นาทีเหมือนกัน แอปใช้ปรับทุกตัวเลขให้ตรงกับน้ำจริง ถ้ามีน้ำหลากจากต้นคลองจะเทียบไม่ได้</Row>
           <Row name="ความลึกในโรงเรียน">{rough ? 'เป็นค่าประมาณ จะแม่นขึ้นเมื่อมีคนวัดคราบน้ำแล้วบันทึก' : `คิดจากค่าที่บันทึกไว้ ยิ่งบันทึกหลายครั้งยิ่งแม่น${places === PRESET.places ? ' แต่ระดับพื้นที่ต่างกันของแต่ละจุดยังกะจากภาพ' : ''}`}</Row>
           <Row name="ฝน">แม่นน้อยที่สุด ปริมาณฝนใช้ค่าเฉลี่ยของแบบจำลองจาก <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>{rain ? ` ดึงเมื่อ ${clock(rain.got)} น.` : ''} ส่วนที่ว่าฝนทำให้น้ำสูงขึ้นเท่าไหร่ยังเป็นค่าประมาณ</Row>
           <Row name="สิ่งที่ยังไม่ได้คิด">น้ำหลากจากคลอง คลื่น และท่อระบายน้ำอุดตัน</Row>

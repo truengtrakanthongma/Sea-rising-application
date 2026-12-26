@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, relDay, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
 import { cmText, compute, gate, isLater, lasting, roundText, versus, type View } from './forecast.ts'
+import { atSchool, GAUGE, moving, reading } from './gauge.ts'
 import Levels from './Levels.tsx'
 import { useNow } from './live.ts'
+import Measured from './Measured.tsx'
 import { rainLift, weather } from './rain.ts'
 import Scene, { Sky } from './Scene.tsx'
 import { EVENT, LATER_CM, MAIN, ROUGH_CM, ROUGH_MIN } from './school.ts'
@@ -16,10 +18,10 @@ const Ticker = () => <span className="live" role="timer" aria-live="off">สด 
 /** ความสูงของแท่ง 7 วัน เทียบกับระดับทะเล 0–3.6 เมตร */
 const pct = (level: number) => Math.min(100, Math.max(0, (level / 3.6) * 100))
 
-export default function TodayTab(v: View & { waiting: boolean; missing: string; go: (id: TabId) => void }) {
-  const { now, wind, rain, limit, lag, places, rough, waiting } = v
+export default function TodayTab(v: View & { waiting: boolean; missing: string; gaugeState: string; go: (id: TabId) => void }) {
+  const { now, wind, rain, gauge, limit, lag, places, rough, waiting } = v
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { today, pts, turns, floods, risk, title, detail, steps, legs, flood, later } = useMemo(() => compute(v), [now, wind, rain, limit, lag, places, rough])
+  const { today, pts, turns, floods, risk, title, detail, steps, legs, flood, later } = useMemo(() => compute(v), [now, wind, rain, gauge, limit, lag, places, rough])
   /** เวลาที่กำลังดูในภาพ null = ตอนนี้ */
   const [picked, setPicked] = useState<number | null>(null)
   const [drag, setDrag] = useState(false)
@@ -41,6 +43,8 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
   // จุดที่มีขอบกั้น: น้ำเคยล้นเข้าไปใน 24 ชั่วโมงก่อนเวลาที่ดู น่าจะยังขังอยู่ถ้าไม่มีใครสูบออก
   const pooled = places.filter((p) => p.rim && pts.some((x) => x.t <= t && x.t > t - DAY && x.level > limit + gate(p) / 100)).map((p) => p.name)
   const hour = hourOf(t)
+  const real = useMemo(() => (gauge ? atSchool(gauge, lag) : []), [gauge, lag])
+  const seen = gauge && reading(gauge, wind)
   const turn = turns.find((x) => x.t > t)
   /** รอบที่ต้องเตรียมตัว: ถ้าน้ำท่วมอยู่แล้ว คือรอบถัดไป */
   const ahead = later ?? flood
@@ -74,6 +78,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
           {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{pooled.length ? 'ลานแห้ง' : 'น้ำยังไม่เข้า'}</p>}
           <p>{depth > 0.5 ? `ลึกที่${MAIN}` : `ต่ำกว่าพื้นลาน ${Math.max(1, Math.round(-depth))} ซม.`}</p>
           {turn && <p className="until">{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำกำลัง${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม. `}จนถึง {relDay(turn.t, now) === relDay(t, now) ? '' : `${relDay(turn.t, now)} `}{clock(turn.t)} น.</p>}
+          {picked === null && seen && now - seen.last.t < 2 * HOUR && <p className="until">เครื่องวัดที่{GAUGE.name} {clock(seen.last.t)} น. {moving(seen.speed)}</p>}
           </div>
         </div>
         <Scene depth={depth} places={places} pooled={pooled} hour={hour} glide={!drag} />
@@ -88,9 +93,14 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
             </button>
           ))}
         </div>
-        <TimeSlider pts={local} now={now} t={t} limit={limit} onPick={(x) => pick(x, true)} />
-        <p className="hint">ลากนิ้วบนเส้น เพื่อดูน้ำเวลาอื่น</p>
+        <TimeSlider pts={local} now={now} t={t} limit={limit} real={real} onPick={(x) => pick(x, true)} />
+        <p className="hint">ลากนิ้วบนเส้น เพื่อดูน้ำเวลาอื่น{real.length > 0 && <><br />เส้นหนาคือน้ำจริงจากเครื่องวัด</>}</p>
       </div>
+
+      <section>
+        <h2>น้ำจริงจากเครื่องวัด</h2>
+        <Measured {...{ now, gauge, wind, limit, lag }} state={v.gaugeState} />
+      </section>
 
       <section>
         <h2>ทุกจุด{picked === null ? 'ตอนนี้' : ` ${relDay(t, now)} ${clock(t)} น.`}</h2>
@@ -152,7 +162,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
         <p>
           <b>ถ้าฝนตกหนักกว่าที่พยากรณ์ น้ำจะสูงกว่าที่บอก</b> ต้องการความช่วยเหลือโทร <a href="tel:1784">1784</a> (ปภ.)
         </p>
-        <p className="fine">หน้านี้เดินตามเวลาจริงและดึงข้อมูลใหม่ให้เอง ไม่ต้องกดรีเฟรช ตัวเลขเป็นค่าคำนวณ ไม่ใช่ค่าจากเครื่องวัด</p>
+        <p className="fine">หน้านี้เดินตามเวลาจริงและดึงข้อมูลใหม่ให้เอง ไม่ต้องกดรีเฟรช ในโรงเรียนยังไม่มีเครื่องวัด ความลึกแต่ละจุดจึงคำนวณจากน้ำขึ้นน้ำลง ลม ฝน แล้วปรับตามเครื่องวัดของ สสน. ที่คลองสวี</p>
         {v.missing && <p>ตอนนี้ดึงพยากรณ์{v.missing}ไม่ได้ น้ำจริงอาจต่างไปได้ราว 30 ซม.</p>}
       </section>
     </>
