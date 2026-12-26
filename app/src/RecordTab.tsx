@@ -2,6 +2,8 @@ import { type FormEvent, useState } from 'react'
 import { calibrate, clock, dayShort, type Entry, fromInput, MIN, seaDuring } from './engine.ts'
 import type { View } from './forecast.ts'
 import { fetchPastSurge } from './noaa.ts'
+import Places from './Places.tsx'
+import { Child, Staff, Water } from './Scene.tsx'
 import { BODY, COMMON_LEVEL } from './status.ts'
 import { newId } from './useLocalStorage.ts'
 
@@ -9,6 +11,7 @@ type Props = View & {
   entries: Entry[]
   setEntries: (e: Entry[]) => void
   setLag: (n: number) => void
+  setPlaces: (p: View['places']) => void
   fromShare: boolean
   onDone: () => void
   toast: (s: string) => void
@@ -16,7 +19,7 @@ type Props = View & {
 
 const sorted = (e: Entry[]) => [...e].sort((a, b) => b.t - a.t)
 
-export default function RecordTab({ entries, setEntries, lag, setLag, fromShare, onDone, toast }: Props) {
+export default function RecordTab({ entries, setEntries, lag, setLag, places, setPlaces, fromShare, onDone, toast }: Props) {
   const [depth, setDepth] = useState(0)
   const [other, setOther] = useState(false)
   const [when, setWhen] = useState('')
@@ -55,12 +58,21 @@ export default function RecordTab({ entries, setEntries, lag, setLag, fromShare,
         <form onSubmit={save} noValidate>
           <fieldset>
             <legend>น้ำสูงแค่ไหน</legend>
+            <div className="measure">
+            <svg viewBox="0 0 140 260" preserveAspectRatio="xMidYMax slice" role="img" aria-label={`ภาพน้ำลึก ${depth} เซนติเมตร เทียบกับนักเรียนสูง 120 เซนติเมตร`}>
+              <rect className="sky" width="140" height="260" />
+              <g transform="translate(90 246)"><Child /></g>
+              <Water y={Math.max(4, 246 - depth * 1.35)} width={140} glide />
+              <path className="ground" d="M-2 246h144v16H-2z" />
+              <g transform="translate(28 246)"><Staff /></g>
+            </svg>
             <div className="choices">
               {BODY.map((b) => (
                 <button type="button" key={b.cm} aria-pressed={depth === b.cm} onClick={() => setDepth(b.cm)}>
                   <b>{b.label}</b>{b.cm} ซม.
                 </button>
               ))}
+            </div>
             </div>
             <div className="stepper">
               <button type="button" onClick={() => setDepth(Math.max(0, depth - 1))} aria-label="ลด 1 เซนติเมตร">−</button>
@@ -91,6 +103,8 @@ export default function RecordTab({ entries, setEntries, lag, setLag, fromShare,
           )}
         </form>
       </section>
+
+      <Places places={places} setPlaces={setPlaces} />
 
       <section>
         <h2>ที่บันทึกไว้</h2>

@@ -1,22 +1,44 @@
-import { useMemo } from 'react'
-import Chart from './Chart.tsx'
-import { clock, DAY, extremes, HOUR, levelAt, MIN, relDay, series } from './engine.ts'
+import { useMemo, useState } from 'react'
+import { clock, DAY, DOW_SHORT, HOUR, metres, MIN, relDay, thaiDate, thaiDow, thaiHour } from './engine.ts'
 import { compute, type View } from './forecast.ts'
+import Scene, { SeaScene } from './Scene.tsx'
 import { highest, riskOf, wordOf } from './status.ts'
+import TimeSlider from './TimeSlider.tsx'
+
+/** ความสูงของแท่ง 7 วัน เทียบกับระดับทะเล 0–3.6 เมตร */
+const pct = (level: number) => Math.min(100, Math.max(0, (level / 3.6) * 100))
 
 export default function TodayTab(v: View & { windState: 'loading' | 'ok' | 'error'; onRecord: () => void }) {
-  const { now, wind, limit, lag } = v
+  const { now, wind, limit, lag, places } = v
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { today, turns, floods, risk, title, steps } = useMemo(() => compute(v), [now, wind, limit, lag])
-  const level = levelAt(now, wind)
-  const rising = levelAt(now + 15 * MIN, wind) > levelAt(now - 15 * MIN, wind)
+  const { today, pts, turns, floods, risk, title, detail, steps, spots } = useMemo(() => compute(v), [now, wind, limit, lag, places])
+  /** เวลาที่กำลังดูในภาพ null = ตอนนี้ */
+  const [picked, setPicked] = useState<number | null>(null)
+  const [drag, setDrag] = useState(false)
 
-  const from = now - 4 * HOUR
-  const pts = useMemo(() => series(from, from + 2 * DAY, wind), [from, wind])
-  const marks = useMemo(() => extremes(series(from - 6 * HOUR, from + 2.25 * DAY, wind)), [from, wind])
+  // เส้นเวลาครอบวันนี้ พรุ่งนี้ และทุกขั้นของคำตอบ · เวลาในภาพคือเวลาที่โรงเรียน จึงเลื่อนตาม lag
+  const end = Math.max(today + 2 * DAY, steps[steps.length - 1].t + HOUR)
+  const start = Math.min(today, steps[0].t - HOUR)
+  const local = useMemo(() => pts.map((p) => ({ ...p, t: p.t + lag * MIN })).filter((p) => p.t >= start && p.t <= end), [pts, lag, start, end])
 
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = today + i * DAY
+  const t = Math.min(local[local.length - 1].t, Math.max(local[0].t, picked ?? now))
+  const i = Math.min(local.length - 2, Math.max(0, local.findIndex((p) => p.t > t) - 1))
+  const [a, b] = [local[i], local[i + 1]]
+  const level = a.level + ((b.level - a.level) * Math.min(1, (t - a.t) / (b.t - a.t)))
+  // ใกล้จุดสูงสุดหรือต่ำสุด น้ำเปลี่ยนไม่ถึง 5 ซม. ต่อชั่วโมง ตาคนมองไม่เห็นว่าขึ้นหรือลง
+  const slope = b.level - a.level
+  const moving = Math.abs(slope) < 0.008 ? 'น้ำทรงตัว' : slope > 0 ? 'น้ำกำลังขึ้น' : 'น้ำกำลังลง'
+  const depth = limit === null ? 0 : (level - limit) * 100
+  const night = thaiHour(t) < 6 || thaiHour(t) >= 18
+  const waiting = v.windState === 'loading' && !wind
+
+  function pick(to: number | null, dragging: boolean) {
+    setDrag(dragging)
+    setPicked(to)
+  }
+
+  const days = Array.from({ length: 7 }, (_, n) => {
+    const d = today + n * DAY
     return { d, top: highest(turns.filter((x) => x.t >= d && x.t < d + DAY)), flood: floods.find((s) => s.peakT >= d && s.peakT < d + DAY) }
   })
 
@@ -24,46 +46,71 @@ export default function TodayTab(v: View & { windState: 'loading' | 'ok' | 'erro
     <>
       <section className={`answer ${risk}`}>
         <h1>{title}</h1>
-        <ol>
-          {steps.map((s) => (
-            <li key={s.text} className={s.t < now ? 'past' : ''}>
-              <time>{clock(s.t)} น.</time>
-              <span><b>{s.text}</b> {relDay(s.t, now)}{s.note && <small>{s.note}</small>}</span>
-            </li>
-          ))}
-        </ol>
-        {v.windState === 'loading' && !wind
-          ? <p><b>รอสักครู่ กำลังคิดผลของลม</b> ตัวเลขข้างบนยังเปลี่ยนได้</p>
-          : <p>ตอนนี้น้ำ{rising ? 'กำลังขึ้น' : 'กำลังลง'}</p>}
+        <p>{waiting ? <><b>รอสักครู่ กำลังคิดผลของลม</b> ตัวเลขยังเปลี่ยนได้</> : detail}</p>
       </section>
+
+      <div className="stage">
+        <div className="readout" aria-live="polite">
+          <span>{picked === null ? 'ตอนนี้' : relDay(t, now)} {clock(t)} น.<small>{moving}</small></span>
+          <b>{limit === null ? `${metres(level)} เมตร` : depth > 0.5 ? `ลึก ${Math.round(depth)} ซม.` : 'น้ำยังไม่เข้า'}
+            <small>{limit === null ? 'ระดับน้ำทะเล' : depth > 0.5 ? 'ที่จุดหลัก' : `ต่ำกว่าพื้น ${Math.max(1, Math.round(-depth))} ซม.`}</small></b>
+        </div>
+        {limit === null
+          ? <SeaScene level={level} high={turns.find((x) => x.t === steps[0].t)?.level ?? level} night={night} glide={!drag} />
+          : <Scene depth={depth} places={places} night={night} glide={!drag} />}
+        <div className="times">
+          <button type="button" aria-pressed={picked === null} onClick={() => pick(null, false)}><b>{clock(now)}</b>ตอนนี้</button>
+          {steps.map((s) => (
+            <button type="button" key={s.text} aria-pressed={picked === s.t} onClick={() => pick(s.t, false)}>
+              <b>{clock(s.t)}</b>{s.short}<small>{relDay(s.t, now)}</small>
+            </button>
+          ))}
+        </div>
+        <TimeSlider pts={local} now={now} t={t} limit={limit} onPick={(x) => pick(x, true)} />
+        <p className="hint">ลากนิ้วบนเส้น เพื่อดูน้ำเวลาอื่น</p>
+      </div>
 
       {limit === null && (
         <section className="ask">
           <h2>น้ำเคยเข้าโรงเรียนไหม</h2>
-          <p>บอกแอปแค่ครั้งเดียว ครั้งต่อไปแอปจะบอกเวลาที่น้ำเข้าโรงเรียนได้</p>
+          <p>บันทึกแค่ครั้งเดียว ภาพจะเปลี่ยนเป็นโรงเรียน และบอกได้ว่าน้ำจะเข้ากี่โมง ลึกแค่ไหน</p>
           <button type="button" className="main" onClick={v.onRecord}>บันทึกน้ำเข้าโรงเรียน</button>
         </section>
       )}
 
-      <section className="sea">
-        <h2>น้ำขึ้นลง 2 วันนี้</h2>
-        <Chart pts={pts} marks={marks} now={now} nowLevel={level} limit={limit} />
-      </section>
+      {spots.length > 0 && (
+        <section>
+          <h2>น้ำรอบนี้ ถึงไหนบ้าง</h2>
+          <ul className="spots">
+            {spots.map((s) => (
+              <li key={s.name}>
+                <b>{s.name}</b>
+                {s.wet ? <span>{clock(s.wet.start)}–{clock(s.wet.end)} น.<small>ลึกสุด {s.wet.cm} ซม.</small></span> : <span>น้ำไม่น่าถึง</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section>
         <h2>7 วันข้างหน้า</h2>
-        <ul className="days">
+        <ul className="week">
           {days.map(({ d, top, flood }) => {
             const r = top ? riskOf(top.level, limit) : 'ok'
+            const cm = flood && limit !== null ? Math.max(1, Math.round((flood.peak - limit) * 100)) : 0
             return (
-              <li key={d} className={r}>
-                <b>{relDay(d, now)}</b>
-                <span className="chip">{r === 'flood' ? 'น้ำเข้า' : top ? wordOf(top.level, limit) : 'น้ำนิ่ง'}</span>
-                <span>{flood ? `${clock(flood.start)}–${clock(flood.end)} น.` : top ? `สูงสุด ${clock(top.t)} น.` : ''}</span>
+              <li key={d} className={r} aria-label={`${relDay(d, now)} ${top ? `${wordOf(top.level, limit)} สูงสุด ${clock(top.t)} น.` : 'น้ำนิ่ง'}${cm ? ` ลึก ${cm} เซนติเมตร` : ''}`}>
+                <div className="tank">
+                  {top && <i style={{ height: `${pct(top.level)}%` }}>{cm ? <>{cm}<small>ซม.</small></> : limit === null ? <>{top.level.toFixed(1)}<small>ม.</small></> : ''}</i>}
+                  {limit !== null && <u style={{ bottom: `${pct(limit)}%` }} />}
+                </div>
+                <b>{d === today ? 'วันนี้' : `${DOW_SHORT[thaiDow(d)]} ${thaiDate(d)}`}</b>
+                <span>{top ? clock(top.t) : '–'}</span>
               </li>
             )
           })}
         </ul>
+        <p className="fine">{limit === null ? 'ตัวเลขในแท่งคือระดับทะเลสูงสุด' : 'เส้นประคือพื้นโรงเรียน แท่งสีแดงคือวันที่น้ำเข้า'} เวลาด้านล่างคือตอนน้ำทะเลสูงสุด</p>
       </section>
 
       <section className="about">

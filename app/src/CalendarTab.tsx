@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { clock, DAY, dayFull, DOW_SHORT, extremes, metres, monthName, monthStart, series, startOfDay, thaiDate, thaiDow } from './engine.ts'
 import { schoolSpans, type View } from './forecast.ts'
+import Scene from './Scene.tsx'
 import { bodyWord, depthCm, highest, riskOf, wordOf } from './status.ts'
 
-export default function CalendarTab({ now, wind, limit, lag }: View) {
+export default function CalendarTab({ now, wind, limit, lag, places }: View) {
   const [add, setAdd] = useState(0)
   const today = startOfDay(now)
   const [picked, setPicked] = useState(today)
@@ -58,6 +59,7 @@ export default function CalendarTab({ now, wind, limit, lag }: View) {
       <div className="day" aria-live="polite">
         <h2>{dayFull(day.d)}</h2>
         <p className="big">{day.top ? wordOf(day.top.level, limit) : 'น้ำนิ่ง ขึ้นลงน้อยมาก'}</p>
+        {day.flood && limit !== null && <Scene depth={depthCm(day.flood, limit)} places={places} />}
         {day.flood && limit !== null && (
           <p>น้ำอยู่ในโรงเรียนประมาณ <b>{clock(day.flood.start)}–{clock(day.flood.end)} น.</b> ลึกประมาณ {depthCm(day.flood, limit)} ซม. ({bodyWord(depthCm(day.flood, limit))})</p>
         )}

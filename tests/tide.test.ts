@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calibrate, clock, DAY, departureAt, extremes, fromInput, HOUR, levelAt, monthStart, series, spansAbove, startOfDay } from '../app/src/engine.ts'
+import { fromHash, placeFloods, toHash } from '../app/src/forecast.ts'
 import { parseHeader } from '../app/src/noaa.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
@@ -68,4 +69,23 @@ test('วันเวลาเป็นเวลาไทยไม่ว่า�
 test('ไฟล์ที่ไม่ใช่ NetCDF classic ต้องไม่ถูกอ่านเป็นตัวเลข', () => {
   const hdf5 = new DataView(new Uint8Array([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a]).buffer)
   assert.throws(() => parseHeader(hdf5))
+})
+
+test('พื้นสูงต่างกัน: จุดที่สูงกว่าน้ำเข้าช้ากว่า ลดเร็วกว่า และตื้นกว่าเท่ากับส่วนต่าง', () => {
+  const pts = [2.5, 3, 3.4, 3, 2.5].map((level, i) => ({ t: i * HOUR, level }))
+  const v = { now: 0, wind: null, limit: 3, lag: 0, places: [{ name: 'สนาม', up: 20 }, { name: 'ห้องเรียน', up: 60 }] }
+  const [flood] = spansAbove(pts, 3)
+  const [field, room] = placeFloods(pts, v, flood)
+  assert.ok(Math.abs(field.wet!.start - 1.5 * HOUR) < 1 && Math.abs(field.wet!.end - 2.5 * HOUR) < 1)
+  assert.equal(field.wet!.cm, 20)
+  assert.equal(room.wet, null)
+})
+
+test('ลิงก์แชร์: ส่งไปแล้วอ่านกลับได้เหมือนเดิม และค่าที่ผิดถูกตัดทิ้ง', () => {
+  const v = { limit: 3.03, lag: 15, places: [{ name: 'สนาม', up: 10 }, { name: 'หน้าห้องเรียน', up: 20 }] }
+  assert.deepEqual(fromHash(toHash(v)), v)
+  assert.deepEqual(fromHash('#t=3.03&lag=15'), { limit: 3.03, lag: 15, places: [] })
+  assert.deepEqual(fromHash('#t=3&lag=999&p=ก~5|ก~6|ข~-1|ค~999|ง|~3')!, { limit: 3, lag: 0, places: [{ name: 'ก', up: 5 }] })
+  assert.equal(fromHash('#t=abc'), null)
+  assert.equal(fromHash(''), null)
 })

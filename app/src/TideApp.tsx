@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import CalendarTab from './CalendarTab.tsx'
 import { calibrate, type Entry, HOUR, MIN, type Surge } from './engine.ts'
-import { summary } from './forecast.ts'
+import { fromHash, type Place, summary, toHash } from './forecast.ts'
 import { fetchSurge, isFresh } from './noaa.ts'
 import RecordTab from './RecordTab.tsx'
 import TodayTab from './TodayTab.tsx'
@@ -14,29 +14,24 @@ const TABS = [
 ] as const
 export type TabId = (typeof TABS)[number]['id']
 
-/** ค่าที่ครูแชร์มากับลิงก์ เช่น #t=2.85&lag=30 */
-function fromLink() {
-  const q = new URLSearchParams(location.hash.slice(1))
-  const t = Number(q.get('t'))
-  const lag = Number(q.get('lag'))
-  return q.has('t') && Math.abs(t) < 5 ? { level: t, lag: lag >= 0 && lag <= 360 ? lag : 0 } : null
-}
-
 export default function TideApp() {
   const [now, setNow] = useState(Date.now)
   const [tab, setTab] = useState<TabId>('today')
   const [entries, setEntries] = useLocalStorage<Entry[]>('tide-log', [])
   const [lag, setLag] = useLocalStorage('tide-lag', 0)
   const [shared, setShared] = useLocalStorage<number | null>('tide-shared', null)
+  const [ownPlaces, setPlaces] = useLocalStorage<Place[]>('tide-places', [])
+  const [sharedPlaces, setSharedPlaces] = useLocalStorage<Place[]>('tide-shared-places', [])
   const [surge, setSurge] = useLocalStorage<Surge | null>('tide-surge', null)
   const [windState, setWindState] = useState<'loading' | 'ok' | 'error'>('loading')
   const [toast, setToast] = useState('')
 
   useEffect(() => {
     const read = () => {
-      const link = fromLink()
+      const link = fromHash(location.hash)
       if (!link) return
-      setShared(link.level)
+      setShared(link.limit)
+      setSharedPlaces(link.places)
       setLag(link.lag)
     }
     read()
@@ -71,7 +66,8 @@ export default function TideApp() {
   // พยากรณ์ที่เก็บไว้ใช้ได้จนกว่าจะพ้นช่วงของมัน
   const wind = surge && surge.points[surge.points.length - 1].t > now ? surge : null
   const limit = useMemo(() => calibrate(entries, lag)?.level ?? shared, [entries, lag, shared])
-  const view = { now, wind, limit, lag }
+  const places = ownPlaces.length ? ownPlaces : sharedPlaces
+  const view = { now, wind, limit, lag, places }
 
   function go(id: TabId) {
     setTab(id)
@@ -79,7 +75,7 @@ export default function TideApp() {
   }
 
   async function share() {
-    const url = location.origin + location.pathname + (limit === null ? '' : `#t=${limit.toFixed(3)}&lag=${lag}`)
+    const url = location.origin + location.pathname + toHash(view)
     const text = summary(view)
     if (navigator.share) {
       // ผู้ใช้กดยกเลิกหน้าต่างแชร์ ไม่ถือเป็นข้อผิดพลาด
@@ -99,7 +95,7 @@ export default function TideApp() {
       <main>
         {tab === 'today' && <TodayTab {...view} windState={windState} onRecord={() => go('record')} />}
         {tab === 'calendar' && <CalendarTab {...view} />}
-        {tab === 'record' && <RecordTab {...view} entries={entries} setEntries={setEntries} setLag={setLag} fromShare={!entries.length && shared !== null} onDone={() => go('today')} toast={setToast} />}
+        {tab === 'record' && <RecordTab {...view} entries={entries} setEntries={setEntries} setLag={setLag} setPlaces={(p) => { setPlaces(p); setSharedPlaces([]) }} fromShare={!entries.length && shared !== null} onDone={() => go('today')} toast={setToast} />}
       </main>
       <p className={`toast${toast ? ' on' : ''}`} role="status">{toast}</p>
       <nav aria-label="เมนูหลัก">
