@@ -28,7 +28,7 @@ function answer({ now, limit }: View, turns: Extreme[], floods: Span[]): { risk:
       risk: 'flood',
       flood,
       detail: `ลึกสุด ${cm} ซม. (${bodyWord(cm)})`,
-      title: inside ? 'ตอนนี้น้ำน่าจะเข้าโรงเรียนแล้ว' : `${relDay(flood.start, now)} น้ำจะเข้าโรงเรียน`,
+      title: inside ? 'น้ำน่าจะเข้าโรงเรียนแล้ว' : `${relDay(flood.start, now)} น้ำจะเข้าโรงเรียน`,
       steps: [
         { t: flood.start, text: 'น้ำเริ่มเข้า', short: 'เริ่มเข้า' },
         { t: flood.peakT, text: 'น้ำสูงสุด', short: 'สูงสุด', note: `ลึกประมาณ ${cm} ซม. (${bodyWord(cm)})` },
@@ -50,6 +50,22 @@ function answer({ now, limit }: View, turns: Extreme[], floods: Span[]): { risk:
       { t: low.t, text: 'น้ำลงต่ำสุด', short: 'ต่ำสุด' },
     ],
   }
+}
+
+/** ช่วงน้ำขึ้นหรือลงหนึ่งช่วง ตั้งแต่จุดกลับตัวหนึ่งถึงอีกจุด */
+export type Leg = { up: boolean; from: number; to: number; change: number }
+
+/** ช่วงที่กำลังเป็นอยู่ และช่วงถัดไป */
+export function legsFrom(turns: Extreme[], now: number, count = 4): Leg[] {
+  return turns.slice(1)
+    .map((b, i) => ({ up: b.high, from: turns[i].t, to: b.t, change: Math.abs(b.level - turns[i].level) }))
+    .filter((l) => l.to > now)
+    .slice(0, count)
+}
+
+export const lasting = (ms: number) => {
+  const m = Math.max(1, Math.round(ms / MIN))
+  return [m >= 60 && `${Math.floor(m / 60)} ชม.`, m % 60 > 0 && `${m % 60} นาที`].filter(Boolean).join(' ')
 }
 
 /** แต่ละจุดในน้ำท่วมรอบนี้ เข้า–ลดกี่โมง ลึกสุดเท่าไหร่ (null = น้ำไม่ถึง) */
@@ -88,15 +104,17 @@ export const sortPlaces = (p: Place[]) => [...p].sort((a, b) => a.up - b.up)
 export function compute(v: View) {
   const today = startOfDay(v.now)
   const pts = series(today - DAY, today + 9 * DAY, v.wind)
-  const turns = extremes(pts)
+  // เวลาที่โรงเรียน ช้ากว่าทะเล lag นาที
+  const turns = extremes(pts).map((x) => ({ ...x, t: x.t + v.lag * MIN }))
   const floods = schoolSpans(pts, v.limit, v.lag)
   const a = answer(v, turns, floods)
-  return { today, pts, turns, floods, ...a, spots: placeFloods(pts, v, a.flood) }
+  return { today, pts, turns, floods, legs: legsFrom(turns, v.now), ...a, spots: placeFloods(pts, v, a.flood) }
 }
 
 /** ข้อความสำหรับส่งต่อใน LINE */
 export function summary(v: View) {
-  const { title, steps, spots } = compute(v)
+  const { title, steps, spots, legs } = compute(v)
+  const at = (t: number) => `${relDay(t, v.now)} ${clock(t)} น.`
   return [
     `น้ำทะเลหนุน ${SCHOOL_NAME}`,
     `(ดูเมื่อ ${dayFull(v.now)} ${clock(v.now)} น.)`,
@@ -104,6 +122,9 @@ export function summary(v: View) {
     title,
     ...steps.map((s) => `• ${relDay(s.t, v.now)} ${clock(s.t)} น. ${s.text}${s.note ? ` ${s.note}` : ''}`),
     ...spots.map((s) => `• ${s.name}: ${s.wet ? `${clock(s.wet.start)}–${clock(s.wet.end)} น. ลึกสุด ${s.wet.cm} ซม.` : 'น้ำไม่น่าถึง'}`),
+    '',
+    'น้ำขึ้นลงรอบต่อไป',
+    ...legs.slice(0, 3).map((l) => `• น้ำ${l.up ? 'ขึ้น' : 'ลง'} ${at(l.from)} ถึง ${at(l.to)}`),
     '',
     'เป็นค่าคาดการณ์ ถ้าฝนตกหนัก น้ำอาจสูงกว่านี้',
   ].join('\n')

@@ -3,7 +3,7 @@ import { calibrate, clock, dayShort, type Entry, fromInput, MIN, seaDuring } fro
 import type { View } from './forecast.ts'
 import { fetchPastSurge } from './noaa.ts'
 import Places from './Places.tsx'
-import { Child, Staff, Water } from './Scene.tsx'
+import { Child, Sky, Staff, Water } from './Scene.tsx'
 import { BODY, COMMON_LEVEL } from './status.ts'
 import { newId } from './useLocalStorage.ts'
 
@@ -59,13 +59,12 @@ export default function RecordTab({ entries, setEntries, lag, setLag, places, se
           <fieldset>
             <legend>น้ำสูงแค่ไหน</legend>
             <div className="measure">
-            <svg viewBox="0 0 140 260" preserveAspectRatio="xMidYMax slice" role="img" aria-label={`ภาพน้ำลึก ${depth} เซนติเมตร เทียบกับนักเรียนสูง 120 เซนติเมตร`}>
-              <rect className="sky" width="140" height="260" />
+            <div className="card"><Sky hour={10} /><svg viewBox="0 0 140 260" preserveAspectRatio="xMidYMax slice" role="img" aria-label={`ภาพน้ำลึก ${depth} เซนติเมตร เทียบกับนักเรียนสูง 120 เซนติเมตร`}>
               <g transform="translate(90 246)"><Child /></g>
               <Water y={Math.max(4, 246 - depth * 1.35)} width={140} glide />
-              <path className="ground" d="M-2 246h144v16H-2z" />
+              <path d="M-2 246h144v16H-2z" fill="url(#g-ground)" /><path className="edge" d="M-2 246h144" />
               <g transform="translate(28 246)"><Staff /></g>
-            </svg>
+            </svg></div>
             <div className="choices">
               {BODY.map((b) => (
                 <button type="button" key={b.cm} aria-pressed={depth === b.cm} onClick={() => setDepth(b.cm)}>

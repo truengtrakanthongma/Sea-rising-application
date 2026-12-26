@@ -36,8 +36,8 @@ export default function TimeSlider({ pts, now, t, limit, onPick }: Props) {
         />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {limit !== null && <defs><clipPath id="over"><rect width="100" height={Math.max(0, Y(limit))} /></clipPath></defs>}
-          <path className="fill" d={`${line}V100H0z`} />
-          {limit !== null && <path className="fill over" d={`${line}V100H0z`} clipPath="url(#over)" />}
+          <path fill="url(#g-fill)" d={`${line}V100H0z`} />
+          {limit !== null && <path fill="url(#g-over)" d={`${line}V100H0z`} clipPath="url(#over)" />}
           {limit !== null && <path className="floor" d={`M0 ${Y(limit)}H100`} />}
           <path className="line" d={line} />
           {days.slice(1).map((d) => <path key={d} className="split" d={`M${X(d)} 0V100`} />)}

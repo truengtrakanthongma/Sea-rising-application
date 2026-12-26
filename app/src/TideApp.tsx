@@ -5,6 +5,7 @@ import { fromHash, type Place, summary, toHash } from './forecast.ts'
 import { fetchSurge, isFresh } from './noaa.ts'
 import RecordTab from './RecordTab.tsx'
 import TodayTab from './TodayTab.tsx'
+import { Paints } from './Scene.tsx'
 import { useLocalStorage } from './useLocalStorage.ts'
 
 const TABS = [
@@ -88,9 +89,10 @@ export default function TideApp() {
 
   return (
     <>
-      <header>
+      <Paints />
+      <header className={tab === 'today' ? 'over' : ''}>
         <p>น้ำทะเลหนุน <b>บ้านหัวถนน</b></p>
-        <button type="button" onClick={share} disabled={windState === 'loading' && !wind}>ส่งต่อ</button>
+        <button type="button" onClick={share} disabled={windState === 'loading' && !wind}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500 12 3.500l4 4M5 12v7h14v-7" /></svg>ส่งต่อ</button>
       </header>
       <main>
         {tab === 'today' && <TodayTab {...view} windState={windState} onRecord={() => go('record')} />}

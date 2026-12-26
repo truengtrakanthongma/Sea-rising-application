@@ -129,6 +129,8 @@ const MON_FULL = ['มกราคม', 'กุมภาพันธ์', 'ม�
 const th = (t: number) => new Date(t + TH)
 export const startOfDay = (t: number) => Math.floor((t + TH) / DAY) * DAY - TH
 export const thaiHour = (t: number) => th(t).getUTCHours()
+/** ชั่วโมงแบบมีทศนิยม เช่น 13.5 = 13:30 */
+export const hourOf = (t: number) => (t - startOfDay(t)) / HOUR
 export const thaiDow = (t: number) => th(t).getUTCDay()
 export const thaiDate = (t: number) => th(t).getUTCDate()
 export const clock = (t: number) => th(Math.round(t / MIN) * MIN).toISOString().slice(11, 16)

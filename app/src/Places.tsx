@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { MAX_PLACES, MAX_UP, type Place, sortPlaces } from './forecast.ts'
-import Scene from './Scene.tsx'
+import Scene, { Sky } from './Scene.tsx'
 
 const IDEAS = ['สนาม', 'หน้าห้องเรียน', 'โรงอาหาร']
 
@@ -27,7 +27,7 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
     <section>
       <h2>พื้นจุดอื่นในโรงเรียน</h2>
       <p>พื้นไม่เท่ากันไม่เป็นไร เพิ่มจุดที่อยากรู้ได้ {MAX_PLACES} จุด แอปจะบอกแยกว่าน้ำถึงไหน</p>
-      {places.length > 0 && <Scene depth={0} places={places} />}
+      {places.length > 0 && <div className="card"><Sky hour={10} /><Scene depth={0} places={places} /></div>}
       <ul className="log">
         {places.map((p) => (
           <li key={p.name}>

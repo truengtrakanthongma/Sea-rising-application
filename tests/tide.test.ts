@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calibrate, clock, DAY, departureAt, extremes, fromInput, HOUR, levelAt, monthStart, series, spansAbove, startOfDay } from '../app/src/engine.ts'
-import { fromHash, placeFloods, toHash } from '../app/src/forecast.ts'
+import { fromHash, lasting, legsFrom, placeFloods, toHash } from '../app/src/forecast.ts'
 import { parseHeader } from '../app/src/noaa.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
@@ -88,4 +88,16 @@ test('ลิงก์แชร์: ส่งไปแล้วอ่านกล
   assert.deepEqual(fromHash('#t=3&lag=999&p=ก~5|ก~6|ข~-1|ค~999|ง|~3')!, { limit: 3, lag: 0, places: [{ name: 'ก', up: 5 }] })
   assert.equal(fromHash('#t=abc'), null)
   assert.equal(fromHash(''), null)
+})
+
+test('ช่วงน้ำขึ้นลง: เริ่มจากช่วงที่กำลังเป็นอยู่ ต่อกันไม่ขาด', () => {
+  const turns = [[0, 1, false], [6, 3, true], [12, 0.5, false], [18, 2.5, true]].map(([h, level, high]) => ({ t: Number(h) * HOUR, level: Number(level), high: Boolean(high) }))
+  const legs = legsFrom(turns, 7 * HOUR)
+  assert.deepEqual(legs, [
+    { up: false, from: 6 * HOUR, to: 12 * HOUR, change: 2.5 },
+    { up: true, from: 12 * HOUR, to: 18 * HOUR, change: 2 },
+  ])
+  assert.equal(lasting(10 * HOUR + 5 * 60_000), '10 ชม. 5 นาที')
+  assert.equal(lasting(2 * HOUR), '2 ชม.')
+  assert.equal(lasting(0), '1 นาที')
 })
