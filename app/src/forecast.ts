@@ -3,7 +3,7 @@ import { SCHOOL_NAME } from './constants.ts'
 import { about, clock, DAY, dayFull, type Extreme, extremes, HOUR, metres, MIN, type Point, relDay, series, type Span, spansAbove, startOfDay, type Surge, wallClock } from './engine.ts'
 import { type Gauge, GAUGE, gaugeFix, moving, reading } from './gauge.ts'
 import { type Rain, rainLift } from './rain.ts'
-import { EVENT, LATER_CM, MAIN, ROUGH_CM } from './school.ts'
+import { EVENT, LATER_CM, MAIN, PRESET, READ_CM, ROUGH_CM } from './school.ts'
 import { bodyWord, depthCm, highest, type Risk, riskOf, wordOf } from './status.ts'
 
 /**
@@ -18,10 +18,10 @@ export const MAX_UP = 100
 /** rough = ยังใช้ค่าตั้งต้นที่กะจากภาพ ไม่ใช่ค่าที่วัดจริง */
 export type View = { now: number; wind: Surge | null; rain: Rain | null; gauge: Gauge | null; limit: number; lag: number; places: Place[]; rough: boolean }
 
-/** ความลึกสำหรับแสดง ถ้ายังเป็นค่ากะ บอกเป็นช่วง later = ของวันต่อ ๆ ไป ซึ่งคลาดได้มากกว่า */
+/** ความลึกสำหรับแสดง บอกเป็นช่วงเสมอ เพราะไม่มีค่าไหนแม่นถึงเซนติเมตร later = ของวันต่อ ๆ ไป ซึ่งคลาดได้มากกว่า */
 export const cmText = (cm: number, rough: boolean, later = false) => {
-  const off = later ? LATER_CM : ROUGH_CM
-  return rough ? `${Math.max(0, cm - off)}–${cm + off}` : `${cm}`
+  const off = later ? LATER_CM : rough ? ROUGH_CM : READ_CM
+  return `${Math.max(0, cm - off)}–${cm + off}`
 }
 export const isLater = (t: number, now: number) => startOfDay(t) > startOfDay(now)
 
@@ -114,9 +114,9 @@ export function placeFloods(pts: Point[], { limit, places }: Pick<View, 'limit' 
 }
 
 /** ควรยกของสูงกี่ ซม. ในน้ำรอบนี้: จุดที่ลึกที่สุด เผื่อค่าคลาดเคลื่อน ฝน และคลื่น blind = ไม่มีข้อมูลลม ต้องเผื่อลมด้วย */
-export function liftCm(flood: Span | null, spots: ReturnType<typeof placeFloods>, { limit, rough }: Pick<View, 'limit' | 'rough'>, blind = false) {
+export function liftCm(flood: Span | null, spots: ReturnType<typeof placeFloods>, { limit }: Pick<View, 'limit'>, blind = false) {
   const deepest = Math.max(0, flood ? depthCm(flood, limit) : 0, ...spots.map((s) => s.wet?.cm ?? 0))
-  return Math.max(50, Math.ceil((deepest + (rough ? LATER_CM : 0) + (blind ? WIND_MAX * 100 : 0) + 25) / 10) * 10)
+  return Math.max(50, Math.ceil((deepest + LATER_CM + (blind ? WIND_MAX * 100 : 0) + 25) / 10) * 10)
 }
 
 /** เทียบกับวันที่น้ำท่วม 26 ธ.ค. 2569 */
@@ -139,10 +139,11 @@ export function fromHash(hash: string): Pick<View, 'limit' | 'lag' | 'places'> |
   const lag = Number(q.get('lag'))
   if (!q.get('t') || !(Math.abs(limit) < 5)) return null
   const places = (q.get('p') ?? '').split('|').map((s) => {
-    const [name, up, rim] = s.split('~')
-    return { name: name.trim().slice(0, 20), up: up ? Number(up) : NaN, ...(Number(rim) > 0 && Number(rim) <= MAX_UP ? { rim: Number(rim) } : {}) }
+    const [raw, up, rim] = s.split('~')
+    const name = raw.trim().slice(0, 20)
+    return { name, up: up ? Number(up) : NaN, ...(Number(rim) > 0 && Number(rim) <= MAX_UP ? { rim: Number(rim) } : {}), ...(PRESET.places.some((p) => p.name === name && p.pic) ? { pic: true } : {}) }
   })
-  const good = places.filter((p, i) => p.name && gate(p) >= 0 && p.up <= MAX_UP && places.findIndex((q) => q.name === p.name) === i)
+  const good = places.filter((p, i) => p.name && Math.abs(p.up) <= MAX_UP && places.findIndex((q) => q.name === p.name) === i)
   return { limit, lag: lag >= 0 && lag <= 360 ? lag : 0, places: sortPlaces(good.slice(0, MAX_PLACES)) }
 }
 

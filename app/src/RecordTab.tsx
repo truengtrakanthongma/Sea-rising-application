@@ -130,7 +130,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
         <ul className="log">
           {entries.map((e) => (
             <li key={e.id}>
-              <span><b>{MAIN} {e.depth} ซม.</b> {dayShort(e.t)} {clock(e.t)} น.{e.note && <small>{e.note}</small>}
+              <span><b>{MAIN} {e.depth < 0 ? 'ยังแห้ง' : `${e.depth} ซม.`}</b> {dayShort(e.t)} {clock(e.t)} น.{e.note && <small>{e.note}</small>}
                 {seaDuring(e, lag) - e.depth / 100 < COMMON_LEVEL && <small>ตอนนั้นทะเลไม่สูง ถ้าเป็นน้ำฝนให้ลบออก</small>}
               </span>
               <button type="button" onClick={() => { setEntries(entries.filter((x) => x.id !== e.id)); setRemoved(e) }} aria-label={`ลบ ${dayShort(e.t)} ${clock(e.t)}`}>ลบ</button>

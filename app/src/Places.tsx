@@ -5,9 +5,10 @@ import Scene, { Sky } from './Scene.tsx'
 
 const IDEAS = ['โรงอาหาร', 'ห้องพักครู', 'สนามกีฬา']
 
-/** จุดอื่นที่พื้นสูงกว่าจุดหลัก */
+/** จุดอื่นที่พื้นสูงหรือต่ำกว่าจุดหลัก */
 export default function Places({ places, setPlaces }: { places: Place[]; setPlaces: (p: Place[]) => void }) {
   const [name, setName] = useState('')
+  const [low, setLow] = useState(false)
   const [up, setUp] = useState('')
   const [error, setError] = useState('')
 
@@ -16,9 +17,9 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
     const n = name.trim()
     if (!n) return setError('เลือกหรือพิมพ์ชื่อจุดก่อน')
     if (places.some((p) => p.name === n)) return setError('มีจุดนี้แล้ว')
-    if (!up) return setError('ใส่ก่อนว่าน้ำตื้นกว่าลานกี่เซนติเมตร')
+    if (!up) return setError(`ใส่ก่อนว่าน้ำ${low ? 'ลึก' : 'ตื้น'}กว่าลานกี่เซนติเมตร`)
     if (Number(up) > MAX_UP) return setError(`ใส่ได้ไม่เกิน ${MAX_UP} ซม.`)
-    setPlaces(sortPlaces([...places, { name: n, up: Number(up) }]))
+    setPlaces(sortPlaces([...places, { name: n, up: low ? 0 - Number(up) : Number(up) }]))
     setName('')
     setUp('')
     setError('')
@@ -51,9 +52,16 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
               <input id="place" maxLength={20} value={name} onChange={(e) => setName(e.target.value.replace(/[~|]/g, ''))} placeholder="หรือพิมพ์ชื่อเอง" aria-label="ชื่อจุด" />
             </fieldset>
             <fieldset>
-              <legend>น้ำตื้นกว่า{MAIN} กี่ ซม.</legend>
-              <p>วัดสองจุดเวลาใกล้กันแล้วลบกัน เช่น ลาน 25 จุดนี้ 5 ให้ใส่ 20</p>
-              <input id="up" inputMode="numeric" value={up} onChange={(e) => setUp(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="เช่น 20" aria-label="น้ำตื้นกว่าลานกี่เซนติเมตร" />
+              <legend>เทียบกับ{MAIN}</legend>
+              <div className="choices">
+                <button type="button" aria-pressed={!low} onClick={() => setLow(false)}><b>น้ำตื้นกว่า</b></button>
+                <button type="button" aria-pressed={low} onClick={() => setLow(true)}><b>น้ำลึกกว่า</b></button>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>{low ? 'ลึก' : 'ตื้น'}กว่ากี่ ซม.</legend>
+              <p>วัดสองจุดเวลาใกล้กันแล้วลบกัน เช่น ลาน 25 จุดนี้ {low ? 35 : 5} ให้ใส่ {low ? 10 : 20}</p>
+              <input id="up" inputMode="numeric" value={up} onChange={(e) => setUp(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="เช่น 20" aria-label={`น้ำ${low ? 'ลึก' : 'ตื้น'}กว่าลานกี่เซนติเมตร`} />
             </fieldset>
             {error && <p className="error" role="alert">{error}</p>}
             <button type="submit" className="main">เพิ่มจุดนี้</button>

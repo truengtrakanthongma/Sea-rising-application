@@ -4,7 +4,7 @@ import { cmText, compute, gate, isLater, lasting, NO_WIND, placeFloods, schoolSe
 import { WIND_GAIN } from './constants.ts'
 import { atSchool, GAUGE, gaugeFix } from './gauge.ts'
 import { rainLift, rainWord, side, weather } from './rain.ts'
-import { CAUSES, EVENT, EVENT_PLACES, EVENT_TIMES, MAIN, LATER_CM, PRESET, RAIN_CM_PER_10MM, ROUGH_CM, ROUGH_MIN } from './school.ts'
+import { CAUSES, EVENT, EVENT_PLACES, EVENT_TIMES, MAIN, LATER_CM, PRESET, RAIN_CM_PER_10MM, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import Spots from './Spots.tsx'
 import { bodyWord, depthCm, highest } from './status.ts'
 
@@ -128,7 +128,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
             </article>
           )
         })}
-        {rough && next.length > 0 && <p className="fine">ความลึกวันนี้คลาดได้ราว ±{ROUGH_CM} ซม. วันต่อ ๆ ไปราว ±{LATER_CM} ซม. เวลาคลาดได้ราว ±{ROUGH_MIN} นาที</p>}
+        {next.length > 0 && <p className="fine">ความลึกวันนี้คลาดได้ราว ±{rough ? ROUGH_CM : READ_CM} ซม. วันต่อ ๆ ไปราว ±{LATER_CM} ซม. เวลาคลาดได้ราว ±{ROUGH_MIN} นาที</p>}
       </section>
 
       <section>

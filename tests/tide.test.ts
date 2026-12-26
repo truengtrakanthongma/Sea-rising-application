@@ -91,7 +91,10 @@ test('ลิงก์แชร์: ส่งไปแล้วอ่านกล
   const rim = { limit: 3.2, lag: 60, places: [{ name: 'ทางเดิน', up: -10, rim: 15 }] }
   assert.deepEqual(fromHash(toHash(rim)), rim)
   assert.deepEqual(fromHash('#t=3.03&lag=15'), { limit: 3.03, lag: 15, places: [] })
-  assert.deepEqual(fromHash('#t=3&lag=999&p=ก~5|ก~6|ข~-1|ค~999|ง|~3')!, { limit: 3, lag: 0, places: [{ name: 'ก', up: 5 }] })
+  assert.deepEqual(fromHash('#t=3&lag=999&p=ก~5|ก~6|ข~-1|ค~999|ง|~3|จ~-101')!, { limit: 3, lag: 0, places: [{ name: 'ข', up: -1 }, { name: 'ก', up: 5 }] })
+  // ทุกจุดตั้งต้นต้องอยู่ครบในลิงก์ โดยเฉพาะจุดต่ำที่น้ำลึกที่สุด
+  const all = { limit: 3.2, lag: PRESET.lag, places: PRESET.places }
+  assert.deepEqual(fromHash(toHash(all)), all)
   assert.equal(fromHash('#t=abc'), null)
   assert.equal(fromHash(''), null)
 })
@@ -115,7 +118,8 @@ test('จุดที่พื้นต่ำแต่มีขอบกั้�
   const spots = placeFloods(pts, v, flood)
   assert.ok(Math.abs(spots[0].wet!.start - 1.5 * HOUR) < 1)
   assert.equal(spots[0].wet!.cm, 50)
-  assert.equal(liftCm(flood, spots, v), 80)
+  // ลึกสุด 50 + พยากรณ์คลาด 8 + เผื่อ 25
+  assert.equal(liftCm(flood, spots, v), 90)
   // น้ำไม่ถึงขอบ ต้องไม่บอกว่าท่วม
   assert.equal(placeFloods(pts, { ...v, places: [{ name: 'ทางเดิน', up: -10, rim: 60 }] }, flood)[0].wet, null)
 })
@@ -133,8 +137,8 @@ test('จุดที่ต่ำกว่าลาน: มีน้ำก่อ
   assert.deepEqual([deepAt({ name: 'ทางเดิน', up: -10, rim: 14 }, 3), deepAt({ name: 'ทางเดิน', up: -10, rim: 14 }, 6)], [0, 16])
 })
 
-test('ความลึกที่กะไว้บอกเป็นช่วง วันต่อ ๆ ไปช่วงกว้างกว่า', () => {
-  assert.deepEqual([cmText(20, true), cmText(20, true, true), cmText(3, true), cmText(20, false, true)], ['15–25', '12–28', '0–8', '20'])
+test('ความลึกบอกเป็นช่วงเสมอ วัดจริงแล้วแคบลง แต่วันต่อ ๆ ไปยังกว้างเท่าเดิม', () => {
+  assert.deepEqual([cmText(20, true), cmText(20, true, true), cmText(3, true), cmText(20, false), cmText(20, false, true)], ['15–25', '12–28', '0–8', '17–23', '12–28'])
   assert.deepEqual([isLater(fromInput('2026-12-27T00:00'), fromInput('2026-12-26T23:59')), isLater(fromInput('2026-12-26T23:59'), fromInput('2026-12-26T00:00'))], [true, false])
 })
 
@@ -205,7 +209,7 @@ test('ไม่มีข้อมูลลม: ห้ามบอกว่าน
   const lost = compute({ ...base, wind: null, limit: PRESET.limit })
   assert.deepEqual([lost.risk, lost.title, lost.blind], ['watch', 'ยังบอกไม่ได้ว่าน้ำจะถึงไหม', true])
   assert.match(summary({ ...base, wind: null, limit: PRESET.limit }), /ไม่มีข้อมูลลม/)
-  assert.deepEqual([liftCm(null, [], { limit: 3, rough: true }), liftCm(null, [], { limit: 3, rough: true }, true)], [50, 70])
+  assert.deepEqual([liftCm(null, [], { limit: 3 }), liftCm(null, [], { limit: 3 }, true)], [50, 70])
   assert.equal(compute({ ...base, wind: calm, limit: PRESET.limit }).blind, false)
   const high = compute({ ...base, wind: null, limit: 4 })
   assert.deepEqual([high.risk, high.title, high.blind], ['ok', '7 วันนี้น้ำไม่ถึงโรงเรียน', false])

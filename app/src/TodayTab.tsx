@@ -7,7 +7,7 @@ import { useNow } from './live.ts'
 import Measured from './Measured.tsx'
 import { rainLift, weather } from './rain.ts'
 import Scene, { Sky } from './Scene.tsx'
-import { EVENT, LATER_CM, MAIN, ROUGH_CM, ROUGH_MIN } from './school.ts'
+import { EVENT, LATER_CM, MAIN, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import { highest, riskOf, wordOf } from './status.ts'
 import type { TabId } from './TideApp.tsx'
 import TimeSlider from './TimeSlider.tsx'
@@ -111,7 +111,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
         {ahead && startOfDay(ahead.peakT) !== EVENT.day && <p className="vs">{later ? 'รอบต่อไป' : ''}น้ำจะ{versus(ahead.peak)}</p>}
         {later && <p>{roundText(later, v)}</p>}
         {storm && <p>{storm.mm < 0.5 ? 'พยากรณ์ว่าไม่มีฝนช่วงน้ำท่วม' : <>ฝนช่วงน้ำท่วมราว {Math.round(storm.mm)} มม. {lift < 0.5 ? 'แทบไม่ทำให้น้ำสูงขึ้น' : `ทำให้น้ำสูงขึ้นราว ${Math.round(lift)} ซม. รวมให้แล้ว`}</>}</p>}
-        {rough && <p>ความลึกกะจากภาพและกล้องวงจรปิดวันที่ 26 ธ.ค. วันนี้คลาดได้ราว ±{ROUGH_CM} ซม. วันต่อ ๆ ไป ±{LATER_CM} ซม. เวลา ±{ROUGH_MIN} นาที บันทึกน้ำจริงครั้งเดียวจะแม่นขึ้น</p>}
+        <p>{rough ? 'ความลึกกะจากภาพและกล้องวงจรปิดวันที่ 26 ธ.ค.' : 'ความลึกคิดจากน้ำที่วัดจริงในโรงเรียน'} วันนี้คลาดได้ราว ±{rough ? ROUGH_CM : READ_CM} ซม. วันต่อ ๆ ไป ±{LATER_CM} ซม. เวลา ±{ROUGH_MIN} นาที{rough && ' บันทึกน้ำจริงครั้งเดียวจะแม่นขึ้น'}</p>
         <button type="button" className="main" onClick={() => v.go('prep')}>ดูว่าต้องทำอะไร</button>
         <div className="pair">
           <button type="button" onClick={() => v.go('detail')}>ดูข้อมูลทั้งหมด</button>

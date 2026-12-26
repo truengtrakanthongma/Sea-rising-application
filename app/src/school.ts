@@ -30,7 +30,9 @@ export const PRESET: { limit: number; lag: number; places: Place[]; rough: boole
 }
 /** ค่าตั้งต้นคลาดได้ประมาณนี้ */
 export const ROUGH_CM = 5
-/** วันต่อ ๆ ไปคลาดมากกว่า เพราะพยากรณ์ลมก็คลาดได้ด้วย */
+/** มีคนวัดน้ำจริงแล้ว ความลึกของวันนี้ยังคลาดได้ประมาณนี้ */
+export const READ_CM = 3
+/** วันต่อ ๆ ไปคลาดมากกว่า เพราะพยากรณ์ลมก็คลาดได้ด้วย แม้วัดจริงแล้วก็ยังคลาดเท่านี้ */
 export const LATER_CM = 8
 export const ROUGH_MIN = 20
 
