@@ -1,18 +1,19 @@
 /** สรุปพยากรณ์เป็นคำตอบเดียว: จะเกิดอะไร กี่โมง */
 import { SCHOOL_NAME } from './constants.ts'
-import { about, clock, DAY, dayFull, type Entry, type Extreme, extremes, HOUR, metres, MIN, type Point, relDay, series, type Span, spansAbove, startOfDay, type Surge, wallClock } from './engine.ts'
+import { about, clock, DAY, dayFull, type Entry, type Extreme, extremes, HOUR, metres, MIN, type Point, relDay, seaTime, series, type Span, spansAbove, startOfDay, type Surge, wallClock } from './engine.ts'
 import { type Gauge, GAUGE, gaugeFix, moving, reading } from './gauge.ts'
 import { type Rain, rainLift } from './rain.ts'
-import { EVENT, LATER_CM, MAIN, MAIN_DOOR, OLD_MAIN, PRESET, READ_CM, ROUGH_CM } from './school.ts'
+import { EVENT, LATER_CM, MAIN, MAIN_DOOR, OLD_MAIN, PRESET, READ_CM, ROUGH_CM, WAS_UP } from './school.ts'
 import { bodyWord, depthCm, highest, type Risk, riskOf, wordOf } from './status.ts'
 
 /**
  * จุดอื่นในโรงเรียน: up = พื้นสูงกว่าจุดหลักกี่ ซม. (น้ำจึงตื้นกว่าเท่านั้น)
  * rim = ขอบกั้นสูงจากพื้นจุดนั้นกี่ ซม. น้ำต้องล้นขอบก่อนจึงเข้า และขังอยู่แค่ขอบเมื่อน้ำข้างนอกลด
+ * keep = พื้นราบ น้ำข้างนอกลดแล้วยังมีน้ำตื้น ๆ ค้างบนพื้นราวเท่านี้ (ซม.)
  * door = น้ำที่จุดนั้นลึกเท่านี้ (ซม.) จะเข้าห้อง
  * pic = แสดงในภาพหน้าแรก ซึ่งมีที่พอสำหรับ 4 จุดนอกจากจุดหลัก
  */
-export type Place = { name: string; up: number; rim?: number; door?: number; pic?: boolean }
+export type Place = { name: string; up: number; rim?: number; keep?: number; door?: number; pic?: boolean }
 export const MAX_PLACES = 10
 export const MAX_UP = 100
 
@@ -29,6 +30,12 @@ export const isLater = (t: number, now: number) => startOfDay(t) > startOfDay(no
 
 /** น้ำที่จุดหลักต้องลึกกว่านี้ (ซม.) น้ำจึงเข้าจุดนั้น */
 export const gate = (p: Place) => p.up + (p.rim ?? 0)
+/** น้ำที่ยังค้างอยู่หลังน้ำข้างนอกลดแล้ว (ซม.) */
+export const held = (p: Place) => p.rim ?? p.keep ?? 0
+/** คำบอกสถานะของจุดที่ยังมีน้ำค้าง */
+export const POOLED = 'น้ำขัง'
+/** ค้างเท่าไหร่ และเอาออกอย่างไร ('' = น้ำลดเองจนหมด) */
+export const heldText = (p: Place) => (p.rim ? `ขังราว ${p.rim} ซม. ต้องสูบออก` : p.keep ? 'ขังตื้น ๆ ต้องกวาดออก' : '')
 /** เรียงตามลำดับที่น้ำเข้า */
 export const sortPlaces = (p: Place[]) => [...p].sort((a, b) => gate(a) - gate(b))
 /** ทุกจุดรวมจุดหลัก เรียงตามลำดับที่น้ำเข้า */
@@ -44,16 +51,22 @@ export const WIND_MAX = 0.35
 export const LOW_ONLY = `${MAIN}แห้ง แต่จุดที่ต่ำกว่ามีน้ำ`
 export const NO_WIND = 'ยังบอกไม่ได้ เพราะยังไม่มีข้อมูลลม'
 
+/** เส้นน้ำมีจุดทุกเท่านี้ */
+const STEP = 10 * MIN
+
 /** short = คำบนปุ่ม */
 type Step = { t: number; text: string; short: string; note?: string }
 
-/** น้ำที่โรงเรียนตามเวลาจริงที่โรงเรียน = ทะเลเมื่อ lag นาทีก่อน + น้ำฝนที่ยังระบายไม่หมด แล้วปรับตามเครื่องวัดจริง (เมตร) */
+/** น้ำที่โรงเรียนตามเวลาจริงที่โรงเรียน ทุก 10 นาที = ทะเลตอนที่ seaTime บอก + น้ำฝนที่ยังระบายไม่หมด แล้วปรับตามเครื่องวัดจริง (เมตร) */
 export function schoolSeries({ wind, rain, gauge, lag }: Pick<View, 'wind' | 'rain' | 'gauge' | 'lag'>, start: number, end: number): Point[] {
   const lift = rainLift(rain, lag)
   const fix = gaugeFix(gauge, wind, lag)
-  return series(start - lag * MIN, end - lag * MIN, wind).map((p) => {
-    const t = p.t + lag * MIN
-    return { t, level: p.level + lift(t).mid / 100 + fix(t) }
+  const sea = series(start - lag * MIN, end + 2 * STEP, wind)
+  return Array.from({ length: Math.floor((end - start) / STEP) + 1 }, (_, n) => {
+    const t = start + n * STEP
+    const k = (seaTime(t, lag) - sea[0].t) / STEP
+    const [a, b] = [sea[Math.floor(k)], sea[Math.floor(k) + 1]]
+    return { t, level: a.level + (b.level - a.level) * (k % 1) + lift(t).mid / 100 + fix(t) }
   })
 }
 
@@ -170,11 +183,14 @@ export function fromHash(hash: string): Pick<View, 'limit' | 'lag' | 'places'> |
     const [raw, up, rim] = s.split('~')
     const name = raw.trim().slice(0, 20)
     const own = PRESET.places.find((p) => p.name === name)
-    return { name, up: up ? Number(up) : NaN, ...(Number(rim) > 0 && Number(rim) <= MAX_UP ? { rim: Number(rim) } : {}), ...(own?.door ? { door: own.door } : {}), ...(own?.pic ? { pic: true } : {}) }
+    return { name, up: up ? Number(up) : NaN, ...(Number(rim) > 0 && Number(rim) <= MAX_UP ? { rim: Number(rim) } : {}), ...(own?.keep ? { keep: own.keep } : {}), ...(own?.door ? { door: own.door } : {}), ...(own?.pic ? { pic: true } : {}) }
   })
   const good = places.filter((p, i) => p.name && Math.abs(p.up) <= MAX_UP && places.findIndex((q) => q.name === p.name) === i)
-  return { limit, lag, places: sortPlaces(good.slice(0, MAX_PLACES)) }
+  return { limit, lag, places: renewed(good.slice(0, MAX_PLACES)) }
 }
+
+/** จุดตั้งต้นที่เก็บไว้ในเครื่องหรือในลิงก์ก่อนแก้ความสูงตามกล้อง 14:47 น. ใช้ค่าใหม่แทน จุดที่คนตั้งเองไม่แตะ */
+export const renewed = (places: Place[]) => sortPlaces(places.map((p) => (WAS_UP[p.name] === p.up ? PRESET.places.find((q) => q.name === p.name)! : p)))
 
 /** บันทึกรุ่นก่อนนับความลึกจากลานอาคาร 4 */
 export const fromOldEntry = (e: Entry): Entry =>
@@ -226,7 +242,7 @@ export function summary(v: View) {
   const list = later && flood && v.now > flood.peakT ? placeFloods(pts, { limit: v.limit, places: withMain(v.places) }, later) : spots
   const dry = list.filter((s) => !s.wet).map((s) => s.name)
   const each = [
-    ...list.filter((s) => s.wet).map((s) => `• ${s.name} ลึกสุดราว ${cmText(s.wet!.cm, v.rough, isLater(s.wet!.start, v.now))} ซม. (${about(s.wet!.start)}–${about(s.wet!.end)} น.)${s.rim ? ' แล้วน้ำขัง' : ''}${s.door && s.wet!.start > v.now ? ` ${doorText(s, s.wet!.cm, v.rough, isLater(s.wet!.start, v.now))}` : ''}`),
+    ...list.filter((s) => s.wet).map((s) => `• ${s.name} ลึกสุดราว ${cmText(s.wet!.cm, v.rough, isLater(s.wet!.start, v.now))} ซม. (${about(s.wet!.start)}–${about(s.wet!.end)} น.)${held(s) ? ' แล้วน้ำขัง' : ''}${s.door && s.wet!.start > v.now ? ` ${doorText(s, s.wet!.cm, v.rough, isLater(s.wet!.start, v.now))}` : ''}`),
     ...(dry.length ? [`• ${blind ? NO_WIND : 'น้ำไม่น่าถึง'}: ${dry.join(', ')}`] : []),
   ]
   const at = (t: number) => `${relDay(t, v.now)} ${clock(t)} น.`

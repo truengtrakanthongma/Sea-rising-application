@@ -4,14 +4,13 @@
  * ปลายคลองขึ้นลงตามทะเล เทียบ 29 วันที่ไม่มีน้ำหลาก (24 พ.ย.–26 ธ.ค. 2569) แล้วช้ากว่าทะเลราว 70 นาทีเหมือนที่โรงเรียน
  * และต่ำกว่าระดับที่แอปคำนวณคงที่ 0.56 ม. เพราะใช้ศูนย์วัดคนละแบบ ส่วนที่ต่างจากนี้คือสิ่งที่พยากรณ์พลาดไป
  */
-import { DAY, HOUR, levelAt, MIN, type Point, type Surge } from './engine.ts'
+import { DAY, HOUR, levelAt, MIN, type Point, seaTime, type Surge } from './engine.ts'
 
 export const GAUGE = { id: 845, name: 'คลองสวี', zero: 0.56, lag: 70 }
 /** ทะเลต่ำกว่านี้ (เมตร) น้ำในคลองลงไม่สุดตามทะเล เทียบไม่ได้ */
 const LOW = 2.6
-/** ปรับได้ไม่เกินนี้ (เมตร) กันน้ำหลากจากต้นคลองและเครื่องวัดเสีย ปรับลงน้อยกว่าเพราะบอกต่ำไปอันตรายกว่า */
+/** ปรับขึ้นได้ไม่เกินนี้ (เมตร) กันน้ำหลากจากต้นคลองและเครื่องวัดเสีย */
 const UP = 0.2
-const DOWN = -0.1
 /** กระโดดเกินนี้ใน 10 นาทีคือค่าเสีย */
 const SPIKE = 0.15
 
@@ -36,33 +35,43 @@ export async function fetchGauge(now: number): Promise<Gauge> {
   return parseGauge((await r.json()).data.graph_data, now)
 }
 
-/** ค่าที่วัดได้แปลงเป็นระดับและเวลาของโรงเรียน */
-export const atSchool = (g: Gauge, lag: number): Point[] => g.points.map((p) => ({ t: p.t + (lag - GAUGE.lag) * MIN, level: p.level + GAUGE.zero }))
+/** ค่าที่วัดได้แปลงเป็นระดับและเวลาของโรงเรียน ขาลงในโรงเรียนลดเร็วกว่าในคลอง จึงหักส่วนที่ต่างกันออก */
+export const atSchool = (points: Point[], wind: Surge | null, lag: number): Point[] => points.map((p) => {
+  const t = p.t + (lag - GAUGE.lag) * MIN
+  const [sea, late] = [seaTime(t, lag), t - lag * MIN]
+  const w = wind && late >= wind.points[0].t ? wind : null
+  return { t, level: p.level + GAUGE.zero + (sea === late ? 0 : levelAt(sea, w) - levelAt(late, w)) }
+})
 
-/** น้ำจริงต่างจากที่คำนวณไว้เท่าไหร่ (เมตร) ทีละค่าที่วัด ใช้เฉพาะตอนที่เทียบได้ */
+/** น้ำจริงต่างจากที่คำนวณไว้เท่าไหร่ (เมตร) เฉลี่ยรอบละ 40 นาที ใช้เฉพาะตอนที่เทียบได้ */
 function misses(g: Gauge, wind: Surge | null): Point[] {
-  return g.points.flatMap((p) => {
+  const raw = g.points.flatMap((p) => {
     const sea = p.t - GAUGE.lag * MIN
     if (wind && sea < wind.points[0].t) return []
     const level = levelAt(sea, wind)
     const miss = p.level + GAUGE.zero - level
     return level < LOW || miss < -0.4 ? [] : [{ t: p.t, level: miss }]
   })
+  return raw.map((p) => {
+    const near = raw.filter((q) => Math.abs(q.t - p.t) <= 20 * MIN)
+    return { t: p.t, level: near.reduce((s, q) => s + q.level, 0) / near.length }
+  })
 }
 
 /**
- * สิ่งที่พลาดตอนนี้บอกอะไรเกี่ยวกับอีก ms ข้างหน้า: ส่วนหนึ่งหายไปใน 1–2 ชั่วโมง ที่เหลือราว 40% อยู่ถึงวันถัดไป
+ * สิ่งที่พลาดตอนนี้บอกอะไรเกี่ยวกับอีก ms ข้างหน้า: ราว 40% เป็นของทะเลจริง อยู่ถึงวันถัดไป ที่เหลือเป็นจังหวะเฉพาะของคลอง หายไปใน 1–2 ชั่วโมง
  * (จาก 29 วันเดียวกัน ปรับแล้วยอดน้ำคลาดเหลือ 4 ซม. เมื่อดูล่วงหน้า 2–5 ชั่วโมง จากเดิม 6 ซม.)
  */
 const lasts = (ms: number) => 0.6 * Math.exp(-ms / (1.5 * HOUR)) + 0.4 * Math.min(1, Math.max(0, 1 - (ms - DAY) / (3 * DAY)))
 
-/** ต้องปรับระดับที่โรงเรียนกี่เมตร ณ เวลา t ให้ตรงกับน้ำจริง */
+/**
+ * ต้องปรับระดับที่โรงเรียนขึ้นกี่เมตร ณ เวลา t ให้ตรงกับน้ำจริง
+ * ไม่ปรับลง เพราะขาขึ้นคลองมักช้ากว่าโรงเรียน และบอกต่ำไปอันตรายกว่าบอกสูงไป
+ * (26 ธ.ค. 2569 ถ้าปรับลงด้วย แอปจะบอกว่าน้ำล้นเข้าอาคาร 5 ตอน 12:20 น. ทั้งที่วิดีโอ 12:05 น. น้ำล้นเข้ามา 3–5 ซม. แล้ว
+ *  เทียบยอดน้ำ 22 วัน ปรับขึ้นอย่างเดียวคลาดเฉลี่ย 0 ซม. ปรับลงด้วยบอกต่ำไปเฉลี่ย 2 ซม.)
+ */
 export function gaugeFix(g: Gauge | null, wind: Surge | null, lag: number): (t: number) => number {
-  const raw = g ? misses(g, wind) : []
-  const fix = raw.map((p) => {
-    const near = raw.filter((q) => Math.abs(q.t - p.t) <= 20 * MIN)
-    return { t: p.t + (lag - GAUGE.lag) * MIN, level: Math.min(UP, Math.max(DOWN, near.reduce((s, q) => s + q.level, 0) / near.length)) }
-  })
+  const fix = g ? misses(g, wind).map((p) => ({ t: p.t + (lag - GAUGE.lag) * MIN, level: Math.min(UP, Math.max(0, p.level)) })) : []
   return (t) => {
     const i = fix.findLastIndex((p) => p.t <= t)
     const [a, b] = [fix[i], fix[i + 1]]
@@ -75,17 +84,18 @@ export function gaugeFix(g: Gauge | null, wind: Surge | null, lag: number): (t: 
 
 const topOf = (p: Point[]) => (p.length ? p.reduce((a, b) => (b.level > a.level ? b : a)) : null)
 
-/** สรุปค่าที่วัดได้ speed = ขึ้น (+) หรือลง (−) ชั่วโมงละกี่ ซม. odd = น้ำในคลองสูงผิดปกติ */
+/** สรุปค่าที่วัดได้ speed = ขึ้น (+) หรือลง (−) ชั่วโมงละกี่ ซม. miss = ต่างจากที่คำนวณกี่ ซม. (null = เทียบไม่ได้) */
 export function reading(g: Gauge, wind: Surge | null) {
   const last = g.points[g.points.length - 1]
   const before = g.points.findLast((p) => p.t <= last.t - 40 * MIN && p.t > last.t - 2 * HOUR)
   const day = Math.floor((last.t + 7 * HOUR) / DAY) * DAY - 7 * HOUR
   const top = topOf(g.points.filter((p) => p.t >= day))!
   const prev = topOf(g.points.filter((p) => p.t < day && p.t >= day - DAY))
+  const miss = misses(g, wind).at(-1)
   return {
     last, top, prev,
     speed: before ? Math.round(((last.level - before.level) * 100 * HOUR) / (last.t - before.t)) : null,
-    odd: (misses(g, wind).at(-1)?.level ?? 0) > 0.3,
+    miss: miss && last.t - miss.t < HOUR ? Math.round(miss.level * 100) : null,
   }
 }
 /** น้ำกำลังขึ้นหรือลง */

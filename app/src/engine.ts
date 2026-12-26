@@ -90,6 +90,41 @@ export function extremes(pts: Point[]): Extreme[] {
   }
 }
 
+/* ---------- เวลาที่น้ำทะเลใช้เดินทางเข้าออกโรงเรียน ---------- */
+
+/**
+ * ขาขึ้นและตอนสูงสุดน้ำช้ากว่าทะเล lag นาที แต่ขาลงตามทะเลเร็วกว่า ช้าเหลือเพียงส่วนนี้ของ lag (70 → 30 นาที)
+ * วัดจากกล้องวงจรปิด 26 ธ.ค. 2569 เวลา 13:37–14:46 น. น้ำข้างนอกลดราว 20 ซม. ถ้าช้า 70 นาทีตลอดจะลดแค่ 11 ซม.
+ */
+const EBB = 3 / 7
+export const ebbLag = (lag: number) => Math.round(lag * EBB)
+/** หลังน้ำสูงสุดเริ่มลดเร็วขึ้นเมื่อผ่านไปเท่านี้ และใช้เวลาเท่านี้จึงลดเร็วเต็มที่ */
+const EBB_WAIT = 20 * MIN
+const EBB_EASE = 70 * MIN
+const share = (x: number) => Math.min(1, Math.max(0, x))
+
+const known = new Map<number, Extreme[]>()
+/** น้ำขึ้นน้ำลงสุดรอบวันที่ t อยู่ ไม่รวมลม ผลจึงไม่ขยับตามพยากรณ์ และบันทึกเก่าแปลความได้เท่าเดิมเสมอ */
+function tideTurns(t: number): Extreme[] {
+  const day = Math.floor(t / DAY)
+  if (!known.has(day)) known.set(day, extremes(series((day - 2) * DAY, (day + 1) * DAY + 2 * HOUR, null)))
+  return known.get(day)!
+}
+
+/** น้ำที่โรงเรียนตอน t คือน้ำทะเลตอนไหน */
+export function seaTime(t: number, lagMin: number): number {
+  const lag = lagMin * MIN
+  const turns = tideTurns(t)
+  const i = turns.findLastIndex((x) => x.high && x.t + lag <= t)
+  const high = turns[i]
+  if (!high) return t - lag
+  const low = turns[i + 1]
+  const fast = share((t - high.t - lag - EBB_WAIT) / EBB_EASE)
+  // น้ำลงต่ำสุดแล้วค่อย ๆ กลับไปช้าเท่าขาขึ้น ก่อนน้ำรอบใหม่มา
+  const back = low ? share((t - low.t - lag * EBB) / Math.max(2 * HOUR, lag)) : 0
+  return t - lag * (1 - (1 - EBB) * Math.min(fast, 1 - back))
+}
+
 /** ช่วงเวลาที่น้ำสูงกว่าระดับที่กำหนด */
 export function spansAbove(pts: Point[], limit: number): Span[] {
   const out: Span[] = []
@@ -120,7 +155,7 @@ export function spansAbove(pts: Point[], limit: number): Span[] {
 export type Entry = { id: string; t: number; depth: number; base?: string; note: string; wind: number | null; rain?: number; gauge?: number }
 
 export const seaDuring = (e: Entry, lagMin: number) => {
-  const t = e.t - lagMin * MIN
+  const t = seaTime(e.t, lagMin)
   const s = seasonAt(t)
   return tideAt(t) + s + (e.wind === null ? 0 : anomaly(e.wind, s)) + ((e.rain ?? 0) + (e.gauge ?? 0)) / 100
 }

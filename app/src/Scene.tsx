@@ -1,5 +1,5 @@
 /** ภาพตัดขวาง: ทะเล → พื้นแต่ละจุดของโรงเรียน ทุกอย่างหน้าน้ำใช้สเกลเดียวกัน (นักเรียนสูง 120 ซม.) */
-import { deepAt, type Place, sortPlaces } from './forecast.ts'
+import { deepAt, held, type Place, POOLED, sortPlaces } from './forecast.ts'
 import { MAIN } from './school.ts'
 
 const W = 390
@@ -117,18 +117,19 @@ type Props = {
   /** ความลึกที่จุดหลัก (ซม.) ติดลบ = น้ำยังต่ำกว่าพื้น */
   depth: number
   places: Place[]
-  /** ชื่อจุดที่มีน้ำขังหลังน้ำข้างนอกลดแล้ว */
-  pooled?: string[]
+  /** สถานะของจุดที่น้ำเพิ่งลดไป */
+  left?: Record<string, string>
   hour?: number
   glide?: boolean
 }
 
-export default function Scene({ depth, places, pooled = [], hour = 10, glide = true }: Props) {
+export default function Scene({ depth, places, left = {}, hour = 10, glide = true }: Props) {
   // เรียงตามลำดับที่น้ำเข้า ไม่ใช่ความสูงพื้น เพราะบางจุดพื้นต่ำแต่มีสันกั้น
   const all: Place[] = sortPlaces([{ name: MAIN, up: 0 }, ...few(places)])
   const main = all.findIndex((p) => p.name === MAIN)
   const at = (p: Place) => deepAt(p, depth)
-  const word = (p: Place) => (at(p) ? `${at(p)} ซม.` : pooled.includes(p.name) ? 'น้ำขัง' : 'แห้ง')
+  // ช่องแคบ ใช้คำสั้นกว่าในรายการ
+  const word = (p: Place) => (at(p) ? `${at(p)} ซม.` : left[p.name] === POOLED ? POOLED : left[p.name] ? 'ลดแล้ว' : 'แห้ง')
   const cell = (W - SEA) / all.length
   const mid = (i: number) => SEA + cell * (i + 0.5)
   // จุดที่ต่ำกว่าจุดหลักต้องไม่ลงไปทับชื่อด้านล่าง จึงยกทั้งภาพขึ้น
@@ -144,7 +145,8 @@ export default function Scene({ depth, places, pooled = [], hour = 10, glide = t
   const many = all.length > 4
   const small = many ? ' scale(.8)' : ''
   /** ช่องหลังขอบปูนที่น้ำยังไม่ล้นเข้าไป ต้องไม่วาดน้ำข้างนอกทะลุเข้ามา */
-  const shut = all.flatMap((p, i) => (p.rim && !at(p) ? [{ p, x: SEA + cell * i + 9 }] : []))
+  const inner = (i: number) => SEA + cell * i + 9
+  const shut = all.flatMap((p, i) => (p.rim && !at(p) ? [inner(i)] : []))
 
   return (
     <div className={`scene ${phaseOf(hour)}`}>
@@ -160,12 +162,12 @@ export default function Scene({ depth, places, pooled = [], hour = 10, glide = t
         <Palm x={W - 12} y={back} s={1.5} />
         <g transform={`translate(${mid(main) + (many ? 13 : tight ? 16 : 24)} ${base})`}><Child /></g>
         {all.map((p, i) => i !== main && <g key={p.name} transform={`translate(${mid(i)} ${floor(p)})${small}`}>{p.rim ? <Bench /> : /ห้อง|อาคาร|อาหาร/.test(p.name) ? <Desk /> : <Bush />}</g>)}
-        <clipPath id="g-open"><path clipRule="evenodd" d={`M-99 -99H${W + 99}V${H + 99}H-99z${shut.map(({ x }) => `M${x} -99h${cell - 18}V${H + 99}h${18 - cell}z`).join('')}`} /></clipPath>
+        <clipPath id="g-open"><path clipRule="evenodd" d={`M-99 -99H${W + 99}V${H + 99}H-99z${shut.map((x) => `M${x} -99h${cell - 18}V${H + 99}h${18 - cell}z`).join('')}`} /></clipPath>
         <g clipPath="url(#g-open)"><Water y={Math.min(base + 34, base - depth * K)} glide={glide} /></g>
-        {shut.map(({ p, x }) => pooled.includes(p.name) && <rect key={p.name} className="pool" x={x} y={floor(p) - p.rim! * K} width={cell - 18} height={p.rim! * K} />)}
+        {all.map((p, i) => left[p.name] === POOLED && <rect key={p.name} className="pool" x={inner(i)} y={floor(p) - held(p) * K} width={cell - 18} height={held(p) * K} />)}
         <path d={`${top}V${H + 2}z`} fill="url(#g-ground)" />
         <path className="edge" d={top} />
-        {all.map((p, i) => p.rim && <path key={p.name} className="rim" d={`M${SEA + cell * i + 9} ${floor(p)}v${-p.rim * K}M${SEA + cell * (i + 1) - 9} ${floor(p)}v${-p.rim * K}`} />)}
+        {all.map((p, i) => p.rim && <path key={p.name} className="rim" d={`M${inner(i)} ${floor(p)}v${-p.rim * K}M${SEA + cell * (i + 1) - 9} ${floor(p)}v${-p.rim * K}`} />)}
         <g transform={`translate(${mid(main) - (many ? 24 : tight ? 26 : 34)} ${base})`}><Staff /></g>
       </svg>
       <ul className={many ? 'many' : undefined} style={{ gridTemplateColumns: `${(SEA / W) * 100}% repeat(${all.length}, minmax(0, 1fr))` }}>

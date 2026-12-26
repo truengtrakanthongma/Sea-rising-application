@@ -33,7 +33,7 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
       <ul className="log">
         {places.map((p) => (
           <li key={p.name}>
-            <span><b>{p.name}</b> น้ำ{p.up < 0 ? 'ลึก' : 'ตื้น'}กว่า{MAIN} อยู่ {Math.abs(p.up)} ซม.{p.rim ? ` มีสันกั้นสูง ${p.rim} ซม.` : ''}</span>
+            <span><b>{p.name}</b> น้ำ{p.up < 0 ? 'ลึก' : 'ตื้น'}กว่า{MAIN} อยู่ {Math.abs(p.up)} ซม.{p.rim ? ` มีสันกั้นสูง ${p.rim} ซม.` : p.keep ? ' น้ำลดแล้วยังขังตื้น ๆ' : ''}</span>
             <button type="button" onClick={() => setPlaces(places.filter((x) => x !== p))} aria-label={`ลบ ${p.name}`}>ลบ</button>
           </li>
         ))}

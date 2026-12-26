@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calibrate, clock, DAY, departureAt, extremes, fromInput, HOUR, levelAt, monthStart, series, spansAbove, startOfDay, surgeLevel } from '../app/src/engine.ts'
-import { cmText, compute, deepAt, doorText, fromHash, fromOldEntry, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, schoolSeries, summary, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
+import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, levelAt, MIN, monthStart, seaDuring, seaTime, series, spansAbove, startOfDay, surgeLevel } from '../app/src/engine.ts'
+import { cmText, compute, deepAt, doorText, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, renewed, schoolSeries, summary, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
-import { GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
+import { atSchool, GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
 import { parseHeader } from '../app/src/noaa.ts'
-import { EVENT, EVENT_PLACES, MAIN, OLD_MAIN, PRESET } from '../app/src/school.ts'
+import { EVENT, EVENT_PLACES, MAIN, OLD_MAIN, PRESET, WAS_UP } from '../app/src/school.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
 const OFFICIAL: [string, number][] = [
@@ -96,7 +96,7 @@ test('ลิงก์แชร์: ส่งไปแล้วอ่านกล
   const all = { limit: 3.2, lag: PRESET.lag, places: PRESET.places }
   assert.deepEqual(fromHash(toHash(all)), all)
   // ลิงก์รุ่นก่อนนับจากลานอาคาร 4 ซึ่งสูงกว่าหน้าอาคาร 2
-  assert.deepEqual(fromHash('#t=3.24&lag=70&p=ก~5'), { limit: 3.24 - OLD_MAIN.up / 100, lag: 70, places: PRESET.places })
+  assert.deepEqual(fromHash('#t=3.24&lag=70&p=ก~5'), { limit: (324 - OLD_MAIN.up) / 100, lag: 70, places: PRESET.places })
   assert.equal(fromHash('#t=abc'), null)
   assert.equal(fromHash('#l=abc'), null)
   assert.equal(fromHash(''), null)
@@ -164,12 +164,10 @@ test('เครื่องวัดจริง: ปรับระดับใ
   assert.ok(fix(0.05)(at + 2 * HOUR) < 0.03 && fix(0.05)(at + 2 * HOUR) > 0.025)
   assert.ok(Math.abs(fix(0.05)(at + DAY) - 0.02) < 0.001)
   near(fix(0.05)(at + 5 * DAY), 0)
-  // น้ำหลากจากต้นคลองปรับขึ้นได้ไม่เกิน 20 ซม. ปรับลงไม่เกิน 10 ซม. ค่าที่ต่ำผิดปกติไม่ใช้เลย
+  // น้ำหลากจากต้นคลองปรับขึ้นได้ไม่เกิน 20 ซม. น้ำในคลองต่ำกว่าที่คำนวณไม่ปรับลง เพราะบอกต่ำไปอันตรายกว่า
   near(fix(0.8)(at), 0.2)
-  near(fix(-0.25)(at), -0.1)
-  assert.equal(fix(-0.6)(at), 0)
-  assert.equal(gaugeFix(null, null, 70)(at), 0)
-  assert.equal(reading(made(0.8), null).odd, true)
+  assert.deepEqual([fix(-0.05)(at), fix(-0.25)(at), fix(-0.6)(at), gaugeFix(null, null, 70)(at)], [0, 0, 0, 0])
+  assert.deepEqual([0.8, 0.05, -0.05, -0.6].map((off) => reading(made(off), null).miss), [80, 5, -5, null])
   // ก่อนมีค่าแรก ค่อย ๆ เข้าหา ไม่กระโดด
   near(fix(0.06)(at - 2.5 * HOUR), 0.03)
   const base = { wind: null, rain: null, lag: 70 }
@@ -201,6 +199,66 @@ test('ค่าตั้งต้นตรงกับที่ครูบอ�
   assert.deepEqual(['หน้าอาคาร 2', 'หน้าสหกรณ์', 'ทางเดินอาคาร 5'].map((n) => cm(n) >= all.find((p) => p.name === n)!.door!), [false, false, true])
   assert.deepEqual([cm('ทางเดินอาคาร 5'), cm('ถนนข้างป่าโกงกาง')], [20, 0])
   assert.ok(PRESET.places.length <= MAX_PLACES && PRESET.places.filter((p) => p.pic).length <= 4)
+})
+
+/** ผลของลมจาก NOAA วันที่ 26 ธ.ค. 2569 (เมตร) */
+const BLOWN = { cycle: 0, points: [[0, 0.2], [6, 0.216], [8, 0.231], [10, 0.261], [11, 0.276], [12, 0.266], [13, 0.255], [14, 0.245], [16, 0.26], [24, 0.26]].map(([h, level]) => ({ t: EVENT.day + h * HOUR, level })) }
+
+test('วันที่ 26 ธ.ค. 2569: เวลาและความลึกตรงกับวิดีโอ คำบอกของครู และกล้องวงจรปิด', () => {
+  const at = (s: string) => fromInput(`2026-12-26T${s}`)
+  const pts = schoolSeries({ wind: BLOWN, rain: null, gauge: null, lag: PRESET.lag }, at('06:00'), at('20:00'))
+  const depth = (s: string) => (pts.find((p) => p.t >= at(s))!.level - PRESET.limit) * 100
+  const all = withMain(PRESET.places)
+  const [flood] = spansAbove(pts, PRESET.limit)
+  const spot = (name: string) => placeFloods(pts, { limit: PRESET.limit, places: all }, flood).find((s) => s.name === name)!.wet!
+  // วิดีโอ 12:05 น. น้ำล้นสันสีฟ้าเข้ามาแล้ว ครูบอกว่ายังขึ้นตอน 13:08 และเริ่มลดก่อน 13:28 น.
+  assert.ok(spot('ทางเดินอาคาร 5').start > at('11:40') && spot('ทางเดินอาคาร 5').start < at('12:05'))
+  assert.ok(flood.peakT > at('12:50') && flood.peakT < at('13:28'), clock(flood.peakT))
+  assert.ok(Math.abs(flood.peak - EVENT.peak) < 0.015)
+  // กล้อง 13:37 กับ 14:46 น. ทางเดินหน้าสหกรณ์: น้ำลดราว 20 ซม.
+  const fell = depth('13:37') - depth('14:46')
+  assert.ok(fell > 17 && fell < 24, `ลด ${fell.toFixed(1)}`)
+  // กล้อง 14:47 น. พื้นดินหน้าอาคาร 2 ยังมีน้ำตื้น ๆ จุดอื่นน้ำข้างนอกพ้นพื้นหรือต่ำกว่าสันแล้ว
+  assert.ok(depth('14:47') > -4 && depth('14:47') < 6)
+  assert.ok(all.slice(1).every((p) => depth('14:47') < gate(p)))
+  // จุดที่น้ำขังตามกล้อง
+  assert.deepEqual(all.filter(held).map((p) => p.name), ['ทางเดินอาคาร 5', 'ใต้อาคาร 8'])
+})
+
+test('น้ำขึ้นช้ากว่าทะเลเต็มที่ ขาลงช้าน้อยกว่า และเวลาทะเลเดินหน้าเสมอ', () => {
+  const late = (s: string) => Math.round((fromInput(`2026-12-26T${s}`) - seaTime(fromInput(`2026-12-26T${s}`), 70)) / MIN)
+  assert.deepEqual(['08:00', '12:00', '13:15', '15:30', '20:00'].map(late), [70, 70, 70, ebbLag(70), ebbLag(70)])
+  for (const lag of [0, 70, 360]) {
+    let before = -Infinity
+    for (let t = fromInput('2026-12-01T00:00'); t < fromInput('2027-02-01T00:00'); t += 10 * MIN) {
+      const sea = seaTime(t, lag)
+      assert.ok(sea > before, `${lag} ${new Date(t).toISOString()}`)
+      before = sea
+    }
+  }
+})
+
+test('บันทึกตอนน้ำลด แล้วแอปบอกความลึกเท่าที่บันทึก', () => {
+  const t = fromInput('2026-12-26T14:20')
+  const e = { id: 'a', t, depth: 12, base: MAIN, note: '', wind: null }
+  const limit = calibrate([e], 70)!.level
+  assert.ok(Math.abs(seaDuring(e, 70) - 0.12 - limit) < 1e-9)
+  assert.ok(Math.abs((schoolSeries({ wind: null, rain: null, gauge: null, lag: 70 }, t, t + HOUR)[0].level - limit) * 100 - 12) < 0.2)
+})
+
+test('เครื่องวัดจริง: ค่าขาลงแปลงเป็นน้ำที่โรงเรียนซึ่งลดเร็วกว่าในคลอง', () => {
+  const t = fromInput('2026-12-26T15:00')
+  const points = [t - 4 * HOUR, t].map((x) => ({ t: x, level: levelAt(x - GAUGE.lag * MIN, null) - GAUGE.zero }))
+  const line = schoolSeries({ wind: null, rain: null, gauge: null, lag: 70 }, t - 4 * HOUR, t)
+  const [up, down] = atSchool(points, null, 70)
+  assert.ok(Math.abs(up.level - line[0].level) < 0.002 && Math.abs(down.level - line.at(-1)!.level) < 0.002)
+  assert.ok(points[1].level + GAUGE.zero - down.level > 0.08)
+})
+
+test('ความสูงพื้นชุดก่อนที่เก็บไว้ในเครื่องหรือในลิงก์ เปลี่ยนเป็นชุดใหม่ จุดที่คนตั้งเองไม่แตะ', () => {
+  const was = PRESET.places.map((p) => ({ name: p.name, up: WAS_UP[p.name] }))
+  assert.deepEqual(renewed(was), PRESET.places)
+  assert.deepEqual(renewed([{ name: 'โรงอาหาร', up: 3 }, { name: 'โรงจอดรถ', up: 9 }]), [{ name: 'โรงอาหาร', up: 3 }, { name: 'โรงจอดรถ', up: 9 }])
 })
 
 test('ระดับน้ำนาทีใดก็ตรงกับเส้นกราฟ ทุกหน้าจึงบอกเลขเดียวกัน', () => {
@@ -276,9 +334,9 @@ test('ไม่มีข้อมูลลม: ห้ามบอกว่าน
   const now = fromInput('2026-12-26T20:00')
   const base = { now, rain: null, gauge: null, lag: PRESET.lag, places: PRESET.places, rough: true }
   const calm = { cycle: now, points: [{ t: now - DAY, level: 0 }, { t: now + 8 * DAY, level: 0 }] }
-  const lost = compute({ ...base, wind: null, limit: PRESET.limit })
+  const lost = compute({ ...base, wind: null, limit: 3.3 })
   assert.deepEqual([lost.risk, lost.title, lost.blind], ['watch', 'ยังบอกไม่ได้ว่าน้ำจะถึงไหม', true])
-  assert.match(summary({ ...base, wind: null, limit: PRESET.limit }), /ไม่มีข้อมูลลม/)
+  assert.match(summary({ ...base, wind: null, limit: 3.3 }), /ไม่มีข้อมูลลม/)
   assert.deepEqual([liftCm(null, [], { limit: 3 }), liftCm(null, [], { limit: 3 }, true)], [50, 70])
   assert.equal(compute({ ...base, wind: calm, limit: PRESET.limit }).blind, false)
   const high = compute({ ...base, wind: null, limit: 4 })

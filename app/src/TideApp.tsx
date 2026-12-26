@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import CalendarTab from './CalendarTab.tsx'
-import { calibrate, DAY, type Entry, HOUR, MIN, type Surge, surgeLevel } from './engine.ts'
-import { fromHash, fromOldEntry, type Place, summary, toHash, withOldPlaces } from './forecast.ts'
+import { calibrate, DAY, type Entry, HOUR, MIN, seaTime, type Surge, surgeLevel } from './engine.ts'
+import { fromHash, fromOldEntry, type Place, renewed, summary, toHash, withOldPlaces } from './forecast.ts'
 import { fetchGauge, type Gauge } from './gauge.ts'
 import { useFeed, useNow, useUpdate } from './live.ts'
 import { fetchSurge, isFresh } from './noaa.ts'
@@ -35,8 +35,9 @@ export default function TideApp() {
   const lag = ownLag ?? (oldLag || PRESET.lag)
   const [shared, setShared] = useLocalStorage<number | null>('tide-shared-2', null)
   // เลข 2 = นับจากหน้าอาคาร 2 รุ่นก่อนนับจากลานอาคาร 4
-  const [ownPlaces, setPlaces] = useLocalStorage<Place[]>('tide-places-2', [])
-  const [sharedPlaces, setSharedPlaces] = useLocalStorage<Place[]>('tide-shared-places-2', [])
+  const [savedPlaces, setPlaces] = useLocalStorage<Place[]>('tide-places-2', [])
+  const [linkPlaces, setSharedPlaces] = useLocalStorage<Place[]>('tide-shared-places-2', [])
+  const [ownPlaces, sharedPlaces] = useMemo(() => [renewed(savedPlaces), renewed(linkPlaces)], [savedPlaces, linkPlaces])
   const [oldPlaces] = useLocalStorage<Place[]>('tide-places', [])
   const preset = useMemo(() => withOldPlaces(oldPlaces), [oldPlaces])
   const [surge, windState] = useFeed<Surge>('tide-surge', () => fetchSurge(Date.now()), (x) => isFresh(x, Date.now()), now)
@@ -75,7 +76,7 @@ export default function TideApp() {
   const real = gauge && now - gauge.points[gauge.points.length - 1].t < DAY ? gauge : null
   // บันทึกไว้ตอนที่ยังไม่มีข้อมูลลม เติมให้เมื่อมีแล้ว ไม่อย่างนั้นความลึกคลาดไปเท่าผลของลม
   useEffect(() => {
-    const full = entries.map((e) => (e.wind === null ? { ...e, wind: surgeLevel(e.t - lag * MIN, wind) } : e))
+    const full = entries.map((e) => (e.wind === null ? { ...e, wind: surgeLevel(seaTime(e.t, lag), wind) } : e))
     if (full.some((e, i) => e.wind !== entries[i].wind)) setEntries(full)
   }, [entries, lag, wind, setEntries])
 

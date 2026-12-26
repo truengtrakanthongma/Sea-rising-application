@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
-import { calibrate, clock, dayShort, type Entry, fromInput, MIN, seaDuring, surgeLevel } from './engine.ts'
-import { gate, peakLag, type View, withMain } from './forecast.ts'
+import { calibrate, clock, dayShort, ebbLag, type Entry, fromInput, MIN, seaDuring, seaTime, surgeLevel } from './engine.ts'
+import { held, peakLag, type View, withMain } from './forecast.ts'
 import { gaugeFix } from './gauge.ts'
 import { fetchPastSurge } from './noaa.ts'
 import Places from './Places.tsx'
@@ -50,12 +50,13 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
     const t = other ? fromInput(when) : current()
     if (t > current() + MIN) return setError('เวลานี้ยังมาไม่ถึง เลือกเวลาที่ผ่านมาแล้ว')
     const spot = spots.find((p) => p.name === where) ?? spots[0]
-    // น้ำขังหลังสันกั้นไม่บอกระดับน้ำข้างนอก
-    if (depth + spot.up < gate(spot)) return setError(`น้ำที่${spot.name} ต้องลึกเกินสันกั้น ${gate(spot) - spot.up} ซม. ถ้าตื้นกว่านี้เป็นน้ำขัง ใช้คำนวณไม่ได้`)
+    // น้ำขังไม่บอกระดับน้ำข้างนอก
+    if (held(spot) && depth <= held(spot)) return setError(`น้ำที่${spot.name} ต้องลึกเกิน ${held(spot)} ซม. ถ้าไม่เกินนี้อาจเป็นน้ำขัง ใช้คำนวณไม่ได้`)
     const late = peak ? peakLag(t, wind) : lag
     if (late === null) return setError('ช่วง 4 ชั่วโมงก่อนเวลานี้ทะเลไม่ได้ขึ้นสูงสุด ตรวจเวลาอีกครั้ง หรือเอาเครื่องหมายออก')
     setBusy(true)
-    const blown = (await fetchPastSurge(t - late * MIN).catch(() => null)) ?? surgeLevel(t - late * MIN, wind)
+    const sea = seaTime(t, late)
+    const blown = (await fetchPastSurge(sea).catch(() => null)) ?? surgeLevel(sea, wind)
     setBusy(false)
     const entry: Entry = { id: newId(), t, depth: depth + spot.up, base: MAIN, note: spot.up ? `วัดที่${spot.name} ได้ ${depth} ซม.` : '', wind: blown, rain: Math.round(rainLift(rain, late)(t).mid * 10) / 10, gauge: Math.round(gaugeFix(gauge, wind, late)(t) * 1000) / 10 }
     // บันทึกผิดครั้งเดียวทำให้แอปเตือนผิดทุกวัน จึงถามก่อน
@@ -74,6 +75,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
             <div className="ideas">
               {spots.map((p) => <button type="button" key={p.name} aria-pressed={where === p.name} onClick={() => setWhere(p.name)}>{p.name}</button>)}
             </div>
+            {where === MAIN && <p>วัดจากพื้นดินหน้าอาคาร ไม่ใช่จากทางเดินกระเบื้อง</p>}
           </fieldset>
           <fieldset>
             <legend>น้ำสูงแค่ไหน</legend>
@@ -141,7 +143,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
         {removed && <p className="undo">ลบแล้ว <button type="button" onClick={() => { setEntries(sorted([...entries, removed])); setRemoved(null) }}>เอากลับมา</button></p>}
         <details>
           <summary>น้ำมาช้าหรือเร็วกว่าที่แอปบอก</summary>
-          <label>น้ำถึงโรงเรียนช้ากว่าทะเลกี่นาที
+          <label>น้ำขึ้นที่โรงเรียนช้ากว่าทะเลกี่นาที (ตอนลดแอปใช้ {ebbLag(lag)} นาที)
             <input id="lag" inputMode="numeric" value={lag} onChange={(e) => setLag(Math.min(360, Number(e.target.value.replace(/\D/g, ''))))} />
           </label>
         </details>

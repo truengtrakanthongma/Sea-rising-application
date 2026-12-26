@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, relDay, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
-import { cmText, compute, gate, isLater, lasting, roundText, versus, type View } from './forecast.ts'
+import { cmText, compute, gate, held, isLater, lasting, POOLED, roundText, versus, type View, withMain } from './forecast.ts'
 import { atSchool, GAUGE, heading, reading } from './gauge.ts'
 import Levels from './Levels.tsx'
 import { useNow } from './live.ts'
@@ -40,10 +40,15 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
   // ช้ากว่านี้ตาคนมองไม่เห็นว่าขึ้นหรือลง
   const still = Math.abs(speed) < 3
   const depth = (level - limit) * 100
-  // จุดที่มีขอบกั้น: น้ำเคยล้นเข้าไปใน 24 ชั่วโมงก่อนเวลาที่ดู น่าจะยังขังอยู่ถ้าไม่มีใครสูบออก
-  const pooled = places.filter((p) => p.rim && pts.some((x) => x.t <= t && x.t > t - DAY && x.level > limit + gate(p) / 100)).map((p) => p.name)
+  /** จุดที่น้ำเพิ่งลดไป จุดที่น้ำขังได้น่าจะยังขังอยู่ทั้งวันถ้าไม่มีใครเอาออก */
+  const left: Record<string, string> = {}
+  for (const p of withMain(places)) {
+    const within = (ms: number) => depth <= gate(p) && pts.some((x) => x.t <= t && x.t > t - ms && x.level > limit + gate(p) / 100)
+    if (held(p) && within(DAY)) left[p.name] = POOLED
+    else if (within(6 * HOUR)) left[p.name] = 'น้ำลดแล้ว'
+  }
   const hour = hourOf(t)
-  const real = useMemo(() => (gauge ? atSchool(gauge, lag) : []), [gauge, lag])
+  const real = useMemo(() => (gauge ? atSchool(gauge.points, wind, lag) : []), [gauge, wind, lag])
   const seen = gauge && reading(gauge, wind)
   const turn = turns.find((x) => x.t > t)
   /** รอบที่ต้องเตรียมตัว: ถ้าน้ำท่วมอยู่แล้ว คือรอบถัดไป */
@@ -75,13 +80,13 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
         <div className="readout">
           <p>{picked === null ? <Ticker /> : `${relDay(t, now)} ${clock(t)} น.`}</p>
           <div aria-live="polite">
-          {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{pooled.length ? 'น้ำลดแล้ว' : 'น้ำยังไม่เข้า'}</p>}
+          {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{left[MAIN] ?? 'น้ำยังไม่เข้า'}</p>}
           <p>{depth > 0.5 ? `ลึกที่${MAIN} จุดแรกที่น้ำเข้า` : `ต่ำกว่าพื้น${MAIN} อยู่ ${Math.max(1, Math.round(-depth))} ซม.`}</p>
           {turn && <p className="until">{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำ${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม. `}จนถึง {clock(turn.t)} น.</p>}
           {picked === null && seen && now - seen.last.t < 2 * HOUR && <p className="until">เครื่องวัด{GAUGE.name} {clock(seen.last.t)} น. {heading(seen.speed)}</p>}
           </div>
         </div>
-        <Scene depth={depth} places={places} pooled={pooled} hour={hour} glide={!drag} />
+        <Scene depth={depth} places={places} left={left} hour={hour} glide={!drag} />
       </div>
 
       <div className="sheet">
@@ -99,12 +104,12 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
 
       <section>
         <h2>น้ำจริงจากเครื่องวัด</h2>
-        <Measured {...{ now, gauge, wind, limit, lag }} state={v.gaugeState} />
+        <Measured {...{ now, gauge, wind }} state={v.gaugeState} />
       </section>
 
       <section>
         <h2>ทุกจุด{picked === null ? 'ตอนนี้' : ` ${relDay(t, now)} ${clock(t)} น.`}</h2>
-        <Levels {...{ now, pts, limit, places, rough, depth, pooled, blind }} later={isLater(t, now)} />
+        <Levels {...{ now, pts, limit, places, rough, depth, left, blind }} later={isLater(t, now)} />
       </section>
 
       <section className="ask">
@@ -162,7 +167,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
         <p>
           <b>ถ้าฝนตกหนักกว่าที่พยากรณ์ น้ำจะสูงกว่าที่บอก</b> ต้องการความช่วยเหลือโทร <a href="tel:1784">1784</a> (ปภ.)
         </p>
-        <p className="fine">หน้านี้เดินตามเวลาจริงและดึงข้อมูลใหม่ให้เอง ไม่ต้องกดรีเฟรช ในโรงเรียนยังไม่มีเครื่องวัด ความลึกแต่ละจุดจึงคำนวณจากน้ำขึ้นน้ำลง ลม ฝน แล้วปรับตามเครื่องวัดของ สสน. ที่คลองสวี</p>
+        <p className="fine">หน้านี้เดินตามเวลาจริงและดึงข้อมูลใหม่ให้เอง ไม่ต้องกดรีเฟรช ในโรงเรียนยังไม่มีเครื่องวัด ความลึกแต่ละจุดจึงคำนวณจากน้ำขึ้นน้ำลง ลม และฝน แล้วปรับขึ้นถ้าเครื่องวัดของ สสน. ที่คลองสวีวัดได้สูงกว่าที่คำนวณ</p>
         {v.missing && <p>ตอนนี้ดึงพยากรณ์{v.missing}ไม่ได้ {v.missing.includes('ลม') ? 'น้ำจริงอาจสูงกว่าที่บอกได้ถึง 35 ซม.' : 'ถ้าฝนตกหนัก น้ำจะสูงกว่าที่บอก'}</p>}
       </section>
     </>
