@@ -39,7 +39,11 @@ export default function TideApp() {
   // แบบจำลองฝนอัปเดตเร็วสุดทุกชั่วโมง
   const [rain, rainState] = useFeed<Rain>('tide-rain', () => fetchRain(Date.now()), (x) => Date.now() - x.got < HOUR / 2, now)
   const [gauge, gaugeState] = useFeed<Gauge>('tide-gauge', () => fetchGauge(Date.now()), (x) => Date.now() - x.got < 5 * MIN, now)
+  /** พยากรณ์ที่เก็บไว้กับแอป ใช้ระหว่างรอค่าสดและเมื่อดึงไม่ได้ */
+  const [saved, setSaved] = useState<{ wind: Surge | null; rain: Rain | null }>({ wind: null, rain: null })
   const [toast, setToast] = useState('')
+
+  useEffect(() => { fetch('saved.json').then((r) => r.json()).then(setSaved, () => {}) }, [])
 
   useEffect(() => {
     const read = () => {
@@ -62,11 +66,11 @@ export default function TideApp() {
   }, [toast])
 
   // พยากรณ์ที่เก็บไว้ใช้ได้จนกว่าจะพ้นช่วงของมัน
-  const wind = surge && surge.points[surge.points.length - 1].t > now ? surge : null
-  const wet = rain && now - rain.got < DAY ? rain : null
+  const wind = [surge, saved.wind].filter((x) => x !== null).filter((x) => x.points[x.points.length - 1].t > now).sort((a, b) => b.cycle - a.cycle)[0] ?? null
+  const wet = [rain, saved.rain].filter((x) => x !== null).filter((x) => now - x.got < DAY).sort((a, b) => b.got - a.got)[0] ?? null
   const real = gauge && now - gauge.points[gauge.points.length - 1].t < DAY ? gauge : null
   const waiting = (windState === 'loading' && !wind) || (rainState === 'loading' && !wet)
-  const missing = [windState === 'error' && 'ลม', rainState === 'error' && 'ฝน'].filter(Boolean).join('และ')
+  const missing = [windState === 'error' && !wind && 'ลม', rainState === 'error' && !wet && 'ฝน'].filter(Boolean).join('และ')
   const known = useMemo(() => calibrate(entries, lag)?.level ?? shared, [entries, lag, shared])
   const limit = known ?? PRESET.limit
   // จุดที่มากับลิงก์อาจว่างเปล่าโดยตั้งใจ ค่าตั้งต้นใช้เมื่อยังไม่มีใครตั้งเลย

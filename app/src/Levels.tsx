@@ -1,5 +1,5 @@
 import { about, DAY, type Point, relDay } from './engine.ts'
-import { cmText, deepAt, isLater, type Place, wetSpans } from './forecast.ts'
+import { cmText, deepAt, isLater, NO_WIND, type Place, wetSpans } from './forecast.ts'
 import { MAIN } from './school.ts'
 
 /** เต็มแถบ = กี่ ซม. */
@@ -17,10 +17,12 @@ type Props = {
   /** กำลังดูวันต่อ ๆ ไป */
   later: boolean
   pooled: string[]
+  /** ยังไม่มีข้อมูลลม จึงบอกไม่ได้ว่ารอบหน้าน้ำไม่ถึง */
+  blind: boolean
 }
 
 /** ระดับน้ำทุกจุดในโรงเรียนตอนที่กำลังดู เรียงจากพื้นต่ำไปสูง พร้อมรอบที่กำลังจะมา */
-export default function Levels({ now, pts, limit, places, rough, depth, later, pooled }: Props) {
+export default function Levels({ now, pts, limit, places, rough, depth, later, pooled, blind }: Props) {
   const all: Place[] = [{ name: MAIN, up: 0 }, ...places].sort((a, b) => a.up - b.up)
   return (
     <>
@@ -35,9 +37,10 @@ export default function Levels({ now, pts, limit, places, rough, depth, later, p
             <li key={p.name} className={cm ? 'wet' : ''}>
               <b>{p.name}</b>
               <strong>{cm ? <>{cmText(cm, rough, later)}<small>ซม.</small></> : pooled.includes(p.name) ? 'น้ำขัง' : 'แห้ง'}</strong>
-              <i><s style={{ width: pct(cm) }} />{next && <u style={{ left: pct(next.cm) }} />}</i>
+              <i><s style={{ width: pct(cm) }} />{next && !blind && <u style={{ left: pct(next.cm) }} />}</i>
               {inside ? <span>น้ำจะลดราว {about(inside.end)} น.{trapped && ` แต่${trapped}`}</span> : pooled.includes(p.name) && <span>น้ำข้างนอกลดแล้ว แต่ยัง{trapped}</span>}
-              <span>{next ? `${relDay(next.start, now)} ${about(next.start)}–${about(next.end)} น. ลึกสุด ${cmText(next.cm, rough, isLater(next.start, now))} ซม.` : `7 วันนี้น้ำไม่น่าถึง${inside ? 'อีก' : ''}`}</span>
+              <span>{blind ? (next ? `${relDay(next.start, now)}น้ำน่าจะเข้า แต่บอกความลึกไม่ได้ เพราะยังไม่มีข้อมูลลม` : `รอบหน้า${NO_WIND}`)
+                : next ? `${relDay(next.start, now)} ${about(next.start)}–${about(next.end)} น. ลึกสุด ${cmText(next.cm, rough, isLater(next.start, now))} ซม.` : `7 วันนี้น้ำไม่น่าถึง${inside ? 'อีก' : ''}`}</span>
             </li>
           )
         })}

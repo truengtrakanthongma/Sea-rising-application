@@ -21,7 +21,7 @@ const pct = (level: number) => Math.min(100, Math.max(0, (level / 3.6) * 100))
 export default function TodayTab(v: View & { waiting: boolean; missing: string; gaugeState: string; go: (id: TabId) => void }) {
   const { now, wind, rain, gauge, limit, lag, places, rough, waiting } = v
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { today, pts, turns, floods, risk, title, detail, steps, legs, flood, later } = useMemo(() => compute(v), [now, wind, rain, gauge, limit, lag, places, rough])
+  const { today, pts, turns, floods, risk, title, detail, steps, legs, flood, later, blind } = useMemo(() => compute(v), [now, wind, rain, gauge, limit, lag, places, rough])
   /** เวลาที่กำลังดูในภาพ null = ตอนนี้ */
   const [picked, setPicked] = useState<number | null>(null)
   const [drag, setDrag] = useState(false)
@@ -104,7 +104,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
 
       <section>
         <h2>ทุกจุด{picked === null ? 'ตอนนี้' : ` ${relDay(t, now)} ${clock(t)} น.`}</h2>
-        <Levels {...{ now, pts, limit, places, rough, depth, pooled }} later={isLater(t, now)} />
+        <Levels {...{ now, pts, limit, places, rough, depth, pooled, blind }} later={isLater(t, now)} />
       </section>
 
       <section className="ask">
@@ -163,7 +163,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
           <b>ถ้าฝนตกหนักกว่าที่พยากรณ์ น้ำจะสูงกว่าที่บอก</b> ต้องการความช่วยเหลือโทร <a href="tel:1784">1784</a> (ปภ.)
         </p>
         <p className="fine">หน้านี้เดินตามเวลาจริงและดึงข้อมูลใหม่ให้เอง ไม่ต้องกดรีเฟรช ในโรงเรียนยังไม่มีเครื่องวัด ความลึกแต่ละจุดจึงคำนวณจากน้ำขึ้นน้ำลง ลม ฝน แล้วปรับตามเครื่องวัดของ สสน. ที่คลองสวี</p>
-        {v.missing && <p>ตอนนี้ดึงพยากรณ์{v.missing}ไม่ได้ น้ำจริงอาจต่างไปได้ราว 30 ซม.</p>}
+        {v.missing && <p>ตอนนี้ดึงพยากรณ์{v.missing}ไม่ได้ {v.missing.includes('ลม') ? 'น้ำจริงอาจสูงกว่าที่บอกได้ถึง 35 ซม.' : 'ถ้าฝนตกหนัก น้ำจะสูงกว่าที่บอก'}</p>}
       </section>
     </>
   )

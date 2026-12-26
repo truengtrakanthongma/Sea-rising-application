@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { about, clock, DAY, dayFull, dayShort, departureAt, DOW_SHORT, HOUR, metres, MIN, relDay, seasonAt, type Span, startOfDay, thaiDate, thaiDow, tideAt } from './engine.ts'
-import { cmText, compute, gate, isLater, lasting, placeFloods, schoolSeries, versus, type View } from './forecast.ts'
+import { cmText, compute, gate, isLater, lasting, NO_WIND, placeFloods, schoolSeries, versus, type View } from './forecast.ts'
 import { WIND_GAIN } from './constants.ts'
 import { atSchool, GAUGE, gaugeFix } from './gauge.ts'
 import { rainLift, rainWord, side, weather } from './rain.ts'
@@ -25,7 +25,7 @@ const Row = ({ name, note, children }: { name: string; note?: ReactNode; childre
 export default function DetailTab(v: View & { waiting: boolean }) {
   const { now, wind, rain, gauge, limit, lag, places, rough } = v
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { today, pts, turns, floods } = useMemo(() => compute(v), [now, wind, rain, gauge, limit, lag, places, rough])
+  const { today, pts, turns, floods, blind } = useMemo(() => compute(v), [now, wind, rain, gauge, limit, lag, places, rough])
   const lift = useMemo(() => rainLift(rain, lag), [rain, lag])
   const fix = useMemo(() => gaugeFix(gauge, wind, lag), [gauge, wind, lag])
   const [day, setDay] = useState(today)
@@ -108,7 +108,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
 
       <section>
         <h2>น้ำท่วมใน 7 วันข้างหน้า</h2>
-        {!next.length && <p>ยังไม่มีรอบที่น้ำน่าจะเข้าโรงเรียน</p>}
+        {!next.length && <p>{blind ? NO_WIND : 'ยังไม่มีรอบที่น้ำน่าจะเข้าโรงเรียน'}</p>}
         {next.map((f) => {
           const storm = weather(rain, f.start - 3 * HOUR, f.end)
           const more = lift(f.peakT)
@@ -123,7 +123,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
                 <Row name={`${MAIN} ลึกสุด`} note={bodyWord(depthCm(f, limit))}>{cmText(depthCm(f, limit), rough, isLater(f.peakT, now))} ซม.</Row>
                 {storm && <Row name="ฝนช่วงน้ำท่วม" note={more.hi - more.mid >= 1 ? `ถ้าตกมากสุดตามพยากรณ์ น้ำจะสูงขึ้นอีก ${Math.round(more.hi - more.mid)} ซม.` : undefined}>{mmText(storm)}</Row>}
               </dl>
-              <Spots spots={placeFloods(pts, v, f)} rough={rough} later={isLater(f.peakT, now)} />
+              <Spots spots={placeFloods(pts, v, f)} rough={rough} later={isLater(f.peakT, now)} blind={blind} />
               {sum(f)}
             </article>
           )

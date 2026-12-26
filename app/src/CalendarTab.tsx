@@ -68,7 +68,7 @@ export default function CalendarTab(v: View) {
           <>
             <p>{MAIN} มีน้ำราว <b>{about(day.flood.start)}–{about(day.flood.end)} น.</b> ลึกสุดราว {cmText(depthCm(day.flood, limit), rough, isLater(day.d, now))} ซม. ({bodyWord(depthCm(day.flood, limit))})</p>
             {day.d !== EVENT.day && <p>น้ำจะ{versus(day.flood.peak)}</p>}
-            <Spots spots={day.spots} rough={rough} later={isLater(day.d, now)} />
+            <Spots spots={day.spots} rough={rough} later={isLater(day.d, now)} blind={!wind} />
           </>
         )}
         <ul className="turns">

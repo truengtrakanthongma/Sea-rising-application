@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { about, DAY, HOUR, relDay, startOfDay } from './engine.ts'
-import { compute, liftCm, placeFloods, type View } from './forecast.ts'
+import { compute, liftCm, NO_WIND, placeFloods, type View } from './forecast.ts'
 import { type Phase, PHASES, PHONES, TASKS } from './school.ts'
 import { useLocalStorage } from './useLocalStorage.ts'
 
@@ -8,7 +8,7 @@ import { useLocalStorage } from './useLocalStorage.ts'
 export default function PrepTab(v: View) {
   const { now, wind, rain, gauge, limit, lag, places, rough } = v
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { pts, floods } = useMemo(() => compute(v), [now, wind, rain, gauge, limit, lag, places, rough])
+  const { pts, floods, blind } = useMemo(() => compute(v), [now, wind, rain, gauge, limit, lag, places, rough])
   const [done, setDone] = useLocalStorage<string[]>('tide-done', [])
 
   const inside = floods.find((s) => s.start <= now && s.end > now) ?? null
@@ -21,12 +21,12 @@ export default function PrepTab(v: View) {
   const target = { before: next, during: inside ?? next, after: inside ?? last ?? next }[phase]
   const key = (id: string) => `${target ? startOfDay(target.peakT) : 0}:${id}`
   const tick = (id: string) => setDone(done.includes(key(id)) ? done.filter((x) => x !== key(id)) : [...done, key(id)].slice(-60))
-  const lift = liftCm(target, placeFloods(pts, v, target), v)
+  const lift = liftCm(target, placeFloods(pts, v, target), v, blind)
   const tasks = TASKS[phase]
   const count = tasks.filter((t) => done.includes(key(t.id))).length
 
   const lead = {
-    before: next ? `ทำให้เสร็จก่อน ${relDay(next.start, now)} ${about(next.start - HOUR)} น. น้ำน่าจะเข้าราว ${about(next.start)} น.` : 'ใน 7 วันนี้น้ำไม่น่าเข้า ใช้เป็นรายการซ้อมได้',
+    before: next ? `ทำให้เสร็จก่อน ${relDay(next.start, now)} ${about(next.start - HOUR)} น. น้ำน่าจะเข้าราว ${about(next.start)} น.` : blind ? `${NO_WIND} เตรียมไว้ก่อน` : 'ใน 7 วันนี้น้ำไม่น่าเข้า ใช้เป็นรายการซ้อมได้',
     during: inside ? `น้ำน่าจะลดหมดราว ${about(inside.end)} น.` : 'ใช้เมื่อน้ำเข้าโรงเรียนแล้ว',
     after: next ? `น้ำจะมาอีก ${relDay(next.start, now)} ราว ${about(next.start)} น. อย่าเพิ่งเปิดไฟชั้นล่าง` : 'ทำเมื่อน้ำข้างนอกลดแล้ว',
   }[phase]

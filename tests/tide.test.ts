@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calibrate, clock, DAY, departureAt, extremes, fromInput, HOUR, levelAt, monthStart, series, spansAbove, startOfDay } from '../app/src/engine.ts'
-import { cmText, deepAt, fromHash, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, schoolSeries, toHash, versus, wetSpans } from '../app/src/forecast.ts'
+import { cmText, compute, deepAt, fromHash, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, schoolSeries, summary, toHash, versus, wetSpans } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
 import { GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
@@ -196,6 +196,19 @@ test('เวลาน้ำสูงสุดที่โรงเรียน�
   assert.equal(peakLag(high.t + 80 * 60_000, null), 80)
   assert.equal(peakLag(high.t - 10 * 60_000, null), 0)
   assert.equal(peakLag(high.t + 6 * HOUR, null), null)
+})
+
+test('ไม่มีข้อมูลลม: ห้ามบอกว่าน้ำไม่ถึง ถ้าลมอาจดันน้ำขึ้นมาถึงได้', () => {
+  const now = fromInput('2026-12-26T20:00')
+  const base = { now, rain: null, gauge: null, lag: PRESET.lag, places: PRESET.places, rough: true }
+  const calm = { cycle: now, points: [{ t: now - DAY, level: 0 }, { t: now + 8 * DAY, level: 0 }] }
+  const lost = compute({ ...base, wind: null, limit: PRESET.limit })
+  assert.deepEqual([lost.risk, lost.title, lost.blind], ['watch', 'ยังบอกไม่ได้ว่าน้ำจะถึงไหม', true])
+  assert.match(summary({ ...base, wind: null, limit: PRESET.limit }), /ไม่มีข้อมูลลม/)
+  assert.deepEqual([liftCm(null, [], { limit: 3, rough: true }), liftCm(null, [], { limit: 3, rough: true }, true)], [50, 70])
+  assert.equal(compute({ ...base, wind: calm, limit: PRESET.limit }).blind, false)
+  const high = compute({ ...base, wind: null, limit: 4 })
+  assert.deepEqual([high.risk, high.title, high.blind], ['ok', '7 วันนี้น้ำไม่ถึงโรงเรียน', false])
 })
 
 test('เทียบกับวันที่น้ำท่วม 26 ธ.ค. 2569', () => {

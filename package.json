@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && cp dist/index.html dist/version.json .",
+    "save": "node --experimental-strip-types scripts/save-forecast.ts",
     "lint": "oxlint",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "preview": "vite preview"
