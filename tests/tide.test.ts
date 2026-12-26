@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calibrate, clock, DAY, departureAt, extremes, fromInput, HOUR, levelAt, monthStart, series, spansAbove, startOfDay } from '../app/src/engine.ts'
-import { fromHash, lasting, legsFrom, liftCm, peakLag, placeFloods, schoolSeries, toHash, versus } from '../app/src/forecast.ts'
+import { deepAt, fromHash, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, schoolSeries, toHash, versus, wetSpans } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { parseHeader } from '../app/src/noaa.ts'
+import { PRESET } from '../app/src/school.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
 const OFFICIAL: [string, number][] = [
@@ -117,6 +118,30 @@ test('จุดที่พื้นต่ำแต่มีขอบกั้�
   assert.equal(placeFloods(pts, { ...v, places: [{ name: 'ทางเดิน', up: -10, rim: 60 }] }, flood)[0].wet, null)
 })
 
+test('จุดที่ต่ำกว่าลาน: มีน้ำก่อนและนานกว่าลาน และท่วมได้แม้ลานแห้ง', () => {
+  const pts = [2.5, 3, 3.4, 3, 2.5, 2.95, 2.5].map((level, i) => ({ t: i * HOUR, level }))
+  const low = { name: 'ใต้อาคาร', up: -10 }
+  const floods = spansAbove(pts, 3)
+  assert.equal(floods.length, 1)
+  const [spot] = placeFloods(pts, { limit: 3, places: [low] }, floods[0])
+  assert.ok(spot.wet!.start < floods[0].start && spot.wet!.end > floods[0].end)
+  assert.equal(spot.wet!.cm, 50)
+  assert.deepEqual(wetSpans(pts, 3, low).map((s) => s.cm), [50, 5])
+  assert.deepEqual([deepAt(low, 8), deepAt(low, -4), deepAt(low, -12)], [18, 6, 0])
+  assert.deepEqual([deepAt({ name: 'ทางเดิน', up: -10, rim: 14 }, 3), deepAt({ name: 'ทางเดิน', up: -10, rim: 14 }, 6)], [0, 16])
+})
+
+test('ค่าตั้งต้นของโรงเรียนตรงกับที่เห็นวันที่ 26 ธ.ค. 2569', () => {
+  // ตอนน้ำสูงสุด ลานลึกราว 10 ซม.
+  const at = (name: string, yard: number) => deepAt(PRESET.places.find((p) => p.name === name)!, yard)
+  assert.equal(at('ทางเดินอาคาร 5', 10), 20)
+  assert.ok(at('หน้าอาคาร 2', 10) >= 2 && at('หน้าอาคาร 2', 10) <= 4)
+  assert.equal(at('หน้าห้องสหกรณ์', 10), 0)
+  assert.equal(at('ถนนข้างป่าโกงกาง', 10), 0)
+  assert.ok(PRESET.places.length <= MAX_PLACES && PRESET.places.filter((p) => p.pic).length <= 3)
+  assert.deepEqual(PRESET.places, [...PRESET.places].sort((a, b) => a.up - b.up))
+})
+
 test('เวลาน้ำสูงสุดที่โรงเรียนบอกได้ว่ามาช้ากว่าทะเลกี่นาที', () => {
   const day = fromInput('2026-12-26T00:00')
   const high = extremes(series(day, day + 24 * HOUR, null)).find((x) => x.high)!
@@ -140,7 +165,9 @@ const meteo = (a: (number | null)[], b: (number | null)[]) => ({
 }) as unknown as Parameters<typeof parseRain>[0]
 
 test('อ่านพยากรณ์ฝน: ชั่วโมงตรงกับที่ตกจริง และแบบจำลองที่ขาดข้อมูลไม่ทำให้ฝนหายไป', () => {
-  const r = parseRain(meteo([0, 6, 0, null], [0, 2, 0, 4]), 0)
+  const r = parseRain(meteo([-0.1, 6, 0, null], [0, 2, 0, 4]), 0)
+  // บางแบบจำลองให้ค่าติดลบเล็กน้อย
+  assert.equal(r.mm[0][0], 0)
   assert.equal(r.mm.length, 2)
   // ฝนที่ระบุเวลา 01:00 คือฝนที่ตก 00:00–01:00
   assert.deepEqual(weather(r, T0, T0 + HOUR), { mm: 4, lo: 2, hi: 6, wettest: T0, wind: 11, from: 45, gust: 0 })

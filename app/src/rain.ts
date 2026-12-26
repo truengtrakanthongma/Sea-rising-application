@@ -27,7 +27,8 @@ export function parseRain(hourly: Hourly, got: number): Rain {
     // Open-Meteo ให้ฝนสะสมของชั่วโมงก่อนหน้าเวลาที่ระบุ
     t0: hourly.time[0] * 1000 - HOUR,
     // แบบจำลองที่พยากรณ์สั้นกว่า ใช้ค่าเฉลี่ยของตัวที่เหลือแทน
-    mm: rain.map((v) => hours.map((i) => v[i] ?? mean(at(rain, i)))),
+    // บางแบบจำลองให้ค่าติดลบเล็กน้อยจากการปัดเศษ
+    mm: rain.map((v) => hours.map((i) => Math.max(0, v[i] ?? mean(at(rain, i))))),
     wind: hours.map((i) => mean(at(wind, i))),
     gust: hours.map((i) => Math.max(0, ...at(gust, i))),
     from: hours.map((i) => at(from, i)[0] ?? 0),

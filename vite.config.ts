@@ -1,6 +1,8 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
+const BUILD = new Date().toISOString()
+
 /** รวมสคริปต์และสไตล์ไว้ในไฟล์ HTML ไฟล์เดียว เว็บจึงไม่พังตอนอัปเดตเพราะไฟล์เก่าหาย */
 const singleFile = (): Plugin => ({
   name: 'single-file',
@@ -22,6 +24,8 @@ const singleFile = (): Plugin => ({
       delete bundle[f.fileName]
     }
     html.source = page
+    // แอปที่เปิดค้างอยู่ถามไฟล์นี้ทุกนาที เพื่อเปิดรุ่นใหม่ให้เอง
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD }) })
   },
 })
 
@@ -29,6 +33,7 @@ const singleFile = (): Plugin => ({
 export default defineConfig({
   root: 'app',
   base: './',
+  define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [react(), singleFile()],
   build: { outDir: '../dist', emptyOutDir: true, target: ['chrome87', 'safari14'] },
 })

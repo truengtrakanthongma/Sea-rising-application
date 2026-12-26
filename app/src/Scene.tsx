@@ -1,5 +1,5 @@
 /** ภาพตัดขวาง: ทะเล → พื้นแต่ละจุดของโรงเรียน ทุกอย่างหน้าน้ำใช้สเกลเดียวกัน (นักเรียนสูง 120 ซม.) */
-import { gate, type Place } from './forecast.ts'
+import { deepAt, type Place } from './forecast.ts'
 import { MAIN } from './school.ts'
 
 const W = 390
@@ -110,6 +110,9 @@ const Bench = () => (
 )
 const Bush = () => <path className="bush" d="M-30 0q-6 -22 12 -26 0 -24 20 -22 16 0 17 18 16 6 11 30z" />
 
+/** ภาพกว้างพอสำหรับ 3 จุด ถ้ามีมากกว่านั้นใช้จุดที่เลือกไว้ หรือจุดต่ำสุด กลาง และสูงสุด */
+const few = (p: Place[]) => (p.length <= 3 ? p : p.some((x) => x.pic) ? p.filter((x) => x.pic).slice(0, 3) : [p[0], p[p.length >> 1], p[p.length - 1]])
+
 type Props = {
   /** ความลึกที่จุดหลัก (ซม.) ติดลบ = น้ำยังต่ำกว่าพื้น */
   depth: number
@@ -121,10 +124,9 @@ type Props = {
 }
 
 export default function Scene({ depth, places, pooled = [], hour = 10, glide = true }: Props) {
-  const all: Place[] = [{ name: MAIN, up: 0 }, ...places].sort((a, b) => a.up - b.up)
+  const all: Place[] = [{ name: MAIN, up: 0 }, ...few(places)].sort((a, b) => a.up - b.up)
   const main = all.findIndex((p) => p.name === MAIN)
-  /** ความลึกที่จุดนั้น จุดที่มีขอบกั้นต้องรอน้ำล้นขอบก่อน */
-  const at = (p: Place) => (depth - gate(p) > 0.5 ? Math.round(depth - p.up) : 0)
+  const at = (p: Place) => deepAt(p, depth)
   const word = (p: Place) => (at(p) ? `${at(p)} ซม.` : pooled.includes(p.name) ? 'น้ำขัง' : 'แห้ง')
   const cell = (W - SEA) / all.length
   const mid = (i: number) => SEA + cell * (i + 0.5)

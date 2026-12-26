@@ -134,6 +134,8 @@ export const hourOf = (t: number) => (t - startOfDay(t)) / HOUR
 export const thaiDow = (t: number) => th(t).getUTCDay()
 export const thaiDate = (t: number) => th(t).getUTCDate()
 export const clock = (t: number) => th(Math.round(t / MIN) * MIN).toISOString().slice(11, 16)
+/** เวลาตอนนี้ ไม่ปัดขึ้น จึงตรงกับนาฬิกาของผู้ใช้ */
+export const wallClock = (t: number, seconds = false) => th(t).toISOString().slice(11, seconds ? 19 : 16)
 /** เวลาน้ำท่วมคลาดได้หลายนาทีอยู่แล้ว ปัดเป็น 5 นาทีเพื่อไม่ให้ดูแม่นเกินจริง */
 export const about = (t: number) => clock(Math.round(t / (5 * MIN)) * 5 * MIN)
 export const dayShort = (t: number) => `${DOW_SHORT[thaiDow(t)]} ${thaiDate(t)} ${MON[th(t).getUTCMonth()]}`

@@ -178,6 +178,22 @@ h3 { margin: 0; font-size: 21px; line-height: 1.4; font-weight: 600; }
 .spots strong { font-size: 28px; line-height: 1.2; font-weight: 300; font-variant-numeric: tabular-nums; }
 .spots strong small { margin-left: 4px; }
 
+/* ระดับน้ำทุกจุด */
+.levels { margin: 6px 0 12px; }
+.levels li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.levels li > span { grid-column: 1 / -1; color: var(--soft); font-size: 17px; line-height: 1.5; }
+.levels strong { font-size: 22px; line-height: 1.3; font-weight: 400; font-variant-numeric: tabular-nums; }
+.levels .wet strong { font-size: 30px; line-height: 1.2; font-weight: 300; }
+.levels strong small { margin-left: 4px; }
+.levels i { position: relative; grid-column: 1 / -1; height: 12px; margin: 6px 0 8px; border-radius: 6px; background: var(--tint); }
+.levels s { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: linear-gradient(90deg, #0b6b80, #35b9bd); transition: width 1.1s cubic-bezier(.25, .1, .2, 1); }
+.levels u { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--alarm-ink); }
+
+/* จุดกะพริบบอกว่ากำลังเดินตามเวลาจริง */
+.live { font-variant-numeric: tabular-nums; }
+.live::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #ff6f52; animation: beat 2s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: .35; } }
+
 /* รายละเอียด */
 dl { margin: 8px 0 0; }
 dl > div { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); }
@@ -308,6 +324,6 @@ nav svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-wi
   .key { gap: 4px 12px; font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wave { animation: none; }
-  .glide, .orb, .sky i, .toast.on, button { transition: none; }
+  .wave, .live::before { animation: none; }
+  .glide, .orb, .sky i, .toast.on, .levels s, button { transition: none; }
 }

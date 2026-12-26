@@ -3,7 +3,7 @@ import { MAX_PLACES, MAX_UP, type Place, sortPlaces } from './forecast.ts'
 import { MAIN } from './school.ts'
 import Scene, { Sky } from './Scene.tsx'
 
-const IDEAS = ['สนาม', 'หน้าห้องเรียน', 'โรงอาหาร']
+const IDEAS = ['โรงอาหาร', 'ห้องพักครู', 'สนามกีฬา']
 
 /** จุดอื่นที่พื้นสูงกว่าจุดหลัก */
 export default function Places({ places, setPlaces }: { places: Place[]; setPlaces: (p: Place[]) => void }) {
@@ -27,7 +27,7 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
   return (
     <section>
       <h2>พื้นจุดอื่นในโรงเรียน</h2>
-      <p>เทียบกับพื้น{MAIN} มีได้ {MAX_PLACES} จุด อยากดูจุดอื่น ให้ลบจุดเดิมก่อนแล้วเพิ่มใหม่</p>
+      <p>เทียบกับพื้น{MAIN} มีได้ {MAX_PLACES} จุด ถ้าเต็มแล้วให้ลบจุดเดิมก่อน</p>
       {places.length > 0 && <div className="card"><Sky hour={10} /><Scene depth={0} places={places} /></div>}
       <ul className="log">
         {places.map((p) => (

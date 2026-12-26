@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import CalendarTab from './CalendarTab.tsx'
-import { calibrate, DAY, type Entry, HOUR, MIN, type Surge } from './engine.ts'
+import { calibrate, DAY, type Entry, HOUR, type Surge } from './engine.ts'
 import { fromHash, type Place, summary, toHash } from './forecast.ts'
+import { useFeed, useNow, useUpdate } from './live.ts'
 import { fetchSurge, isFresh } from './noaa.ts'
 import { fetchRain, type Rain } from './rain.ts'
 import DetailTab from './DetailTab.tsx'
@@ -22,8 +23,9 @@ const TABS = [
 export type TabId = (typeof TABS)[number]['id']
 
 export default function TideApp() {
-  const [now, setNow] = useState(Date.now)
+  const now = useNow(10_000)
   const [tab, setTab] = useState<TabId>('today')
+  useUpdate(tab === 'record')
   const [entries, setEntries] = useLocalStorage<Entry[]>('tide-log', [])
   // tide-lag รุ่นแรกเก็บ 0 ไว้แม้ไม่มีใครตั้ง จึงนับว่าตั้งจริงเฉพาะค่าที่มากกว่า 0
   const [oldLag] = useLocalStorage('tide-lag', 0)
@@ -32,10 +34,9 @@ export default function TideApp() {
   const [shared, setShared] = useLocalStorage<number | null>('tide-shared', null)
   const [ownPlaces, setPlaces] = useLocalStorage<Place[]>('tide-places', [])
   const [sharedPlaces, setSharedPlaces] = useLocalStorage<Place[]>('tide-shared-places', [])
-  const [surge, setSurge] = useLocalStorage<Surge | null>('tide-surge', null)
-  const [windState, setWindState] = useState<'loading' | 'ok' | 'error'>('loading')
-  const [rain, setRain] = useLocalStorage<Rain | null>('tide-rain', null)
-  const [rainState, setRainState] = useState<'loading' | 'ok' | 'error'>('loading')
+  const [surge, windState] = useFeed<Surge>('tide-surge', () => fetchSurge(Date.now()), (x) => isFresh(x, Date.now()), now)
+  // แบบจำลองฝนอัปเดตเร็วสุดทุกชั่วโมง
+  const [rain, rainState] = useFeed<Rain>('tide-rain', () => fetchRain(Date.now()), (x) => Date.now() - x.got < HOUR / 2, now)
   const [toast, setToast] = useState('')
 
   useEffect(() => {
@@ -53,37 +54,10 @@ export default function TideApp() {
   }, [])
 
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), MIN)
-    return () => clearInterval(id)
-  }, [])
-
-  useEffect(() => {
     if (!toast) return
     const id = setTimeout(() => setToast(''), 5000)
     return () => clearTimeout(id)
   }, [toast])
-
-  // NOAA ออกรอบใหม่ทุก 6 ชั่วโมง ตรวจทุกชั่วโมงพอ
-  const hour = Math.floor(now / HOUR)
-  useEffect(() => {
-    if (surge && isFresh(surge, Date.now())) return setWindState('ok')
-    let live = true
-    fetchSurge(Date.now())
-      .then((s) => live && (setSurge(s), setWindState('ok')))
-      .catch(() => live && setWindState('error'))
-    return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hour])
-
-  useEffect(() => {
-    if (rain && Date.now() - rain.got < HOUR) return setRainState('ok')
-    let live = true
-    fetchRain(Date.now())
-      .then((r) => live && (setRain(r), setRainState('ok')))
-      .catch(() => live && setRainState('error'))
-    return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hour])
 
   // พยากรณ์ที่เก็บไว้ใช้ได้จนกว่าจะพ้นช่วงของมัน
   const wind = surge && surge.points[surge.points.length - 1].t > now ? surge : null
