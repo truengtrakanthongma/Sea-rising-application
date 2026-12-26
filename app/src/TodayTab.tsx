@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, relDay, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
-import { cmText, compute, gate, lasting, roundText, versus, type View } from './forecast.ts'
+import { cmText, compute, gate, isLater, lasting, roundText, versus, type View } from './forecast.ts'
 import Levels from './Levels.tsx'
 import { useNow } from './live.ts'
 import { rainLift, weather } from './rain.ts'
 import Scene, { Sky } from './Scene.tsx'
-import { EVENT, MAIN, ROUGH_CM, ROUGH_MIN } from './school.ts'
+import { EVENT, LATER_CM, MAIN, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import { highest, riskOf, wordOf } from './status.ts'
 import type { TabId } from './TideApp.tsx'
 import TimeSlider from './TimeSlider.tsx'
@@ -71,7 +71,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
         <div className="readout">
           <p>{picked === null ? <Ticker /> : `${relDay(t, now)} ${clock(t)} น.`}</p>
           <div aria-live="polite">
-          {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough)}<small>ซม.</small></p> : <p className="huge word">{pooled.length ? 'ลานแห้ง' : 'น้ำยังไม่เข้า'}</p>}
+          {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{pooled.length ? 'ลานแห้ง' : 'น้ำยังไม่เข้า'}</p>}
           <p>{depth > 0.5 ? `ลึกที่${MAIN}` : `ต่ำกว่าพื้นลาน ${Math.max(1, Math.round(-depth))} ซม.`}</p>
           {turn && <p className="until">{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำกำลัง${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม. `}จนถึง {relDay(turn.t, now) === relDay(t, now) ? '' : `${relDay(turn.t, now)} `}{clock(turn.t)} น.</p>}
           </div>
@@ -94,14 +94,14 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
 
       <section>
         <h2>ทุกจุด{picked === null ? 'ตอนนี้' : ` ${relDay(t, now)} ${clock(t)} น.`}</h2>
-        <Levels {...{ now, pts, limit, places, rough, depth, pooled }} />
+        <Levels {...{ now, pts, limit, places, rough, depth, pooled }} later={isLater(t, now)} />
       </section>
 
       <section className="ask">
         {ahead && startOfDay(ahead.peakT) !== EVENT.day && <p className="vs">{later ? 'รอบต่อไป' : ''}น้ำจะ{versus(ahead.peak)}</p>}
         {later && <p>{roundText(later, v)}</p>}
         {storm && <p>{storm.mm < 0.5 ? 'พยากรณ์ว่าไม่มีฝนช่วงน้ำท่วม' : <>ฝนช่วงน้ำท่วมราว {Math.round(storm.mm)} มม. {lift < 0.5 ? 'แทบไม่ทำให้น้ำสูงขึ้น' : `ทำให้น้ำสูงขึ้นราว ${Math.round(lift)} ซม. รวมให้แล้ว`}</>}</p>}
-        {rough && <p>ความลึกกะจากภาพและกล้องวงจรปิดวันที่ 26 ธ.ค. คลาดได้ราว ±{ROUGH_CM} ซม. เวลาคลาดได้ราว ±{ROUGH_MIN} นาที บันทึกน้ำจริงครั้งเดียวจะแม่นขึ้น</p>}
+        {rough && <p>ความลึกกะจากภาพและกล้องวงจรปิดวันที่ 26 ธ.ค. วันนี้คลาดได้ราว ±{ROUGH_CM} ซม. วันต่อ ๆ ไป ±{LATER_CM} ซม. เวลา ±{ROUGH_MIN} นาที บันทึกน้ำจริงครั้งเดียวจะแม่นขึ้น</p>}
         <button type="button" className="main" onClick={() => v.go('prep')}>ดูว่าต้องทำอะไร</button>
         <div className="pair">
           <button type="button" onClick={() => v.go('detail')}>ดูข้อมูลทั้งหมด</button>
@@ -153,7 +153,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
           <b>ถ้าฝนตกหนักกว่าที่พยากรณ์ น้ำจะสูงกว่าที่บอก</b> ต้องการความช่วยเหลือโทร <a href="tel:1784">1784</a> (ปภ.)
         </p>
         <p className="fine">หน้านี้เดินตามเวลาจริงและดึงข้อมูลใหม่ให้เอง ไม่ต้องกดรีเฟรช ตัวเลขเป็นค่าคำนวณ ไม่ใช่ค่าจากเครื่องวัด</p>
-        {v.missing && <p>ตอนนี้ดึงพยากรณ์{v.missing}ไม่ได้ น้ำจริงอาจต่างไปได้ราว 20 ซม.</p>}
+        {v.missing && <p>ตอนนี้ดึงพยากรณ์{v.missing}ไม่ได้ น้ำจริงอาจต่างไปได้ราว 30 ซม.</p>}
       </section>
     </>
   )

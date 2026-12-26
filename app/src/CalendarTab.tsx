@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, dayFull, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, spansAbove, startOfDay, thaiDate, thaiDow } from './engine.ts'
-import { cmText, placeFloods, schoolSeries, versus, type View } from './forecast.ts'
+import { cmText, isLater, placeFloods, schoolSeries, versus, type View } from './forecast.ts'
 import Scene, { Sky } from './Scene.tsx'
 import { EVENT, MAIN } from './school.ts'
 import Spots from './Spots.tsx'
@@ -66,9 +66,9 @@ export default function CalendarTab(v: View) {
         {day.flood && <div className="card"><Sky hour={hourOf(day.flood.peakT)} /><Scene depth={depthCm(day.flood, limit)} places={places} hour={hourOf(day.flood.peakT)} /></div>}
         {day.flood && (
           <>
-            <p>{MAIN} มีน้ำราว <b>{about(day.flood.start)}–{about(day.flood.end)} น.</b> ลึกสุดราว {cmText(depthCm(day.flood, limit), rough)} ซม. ({bodyWord(depthCm(day.flood, limit))})</p>
+            <p>{MAIN} มีน้ำราว <b>{about(day.flood.start)}–{about(day.flood.end)} น.</b> ลึกสุดราว {cmText(depthCm(day.flood, limit), rough, isLater(day.d, now))} ซม. ({bodyWord(depthCm(day.flood, limit))})</p>
             {day.d !== EVENT.day && <p>น้ำจะ{versus(day.flood.peak)}</p>}
-            <Spots spots={day.spots} rough={rough} />
+            <Spots spots={day.spots} rough={rough} later={isLater(day.d, now)} />
           </>
         )}
         <ul className="turns">

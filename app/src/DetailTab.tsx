@@ -1,8 +1,9 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { about, clock, DAY, dayFull, dayShort, departureAt, DOW_SHORT, HOUR, metres, MIN, relDay, seasonAt, type Span, startOfDay, thaiDate, thaiDow, tideAt } from './engine.ts'
-import { cmText, compute, gate, lasting, placeFloods, schoolSeries, versus, type View } from './forecast.ts'
+import { cmText, compute, gate, isLater, lasting, placeFloods, schoolSeries, versus, type View } from './forecast.ts'
+import { WIND_GAIN } from './constants.ts'
 import { rainLift, rainWord, side, weather } from './rain.ts'
-import { CAUSES, EVENT, EVENT_PLACES, EVENT_TIMES, MAIN, PRESET, RAIN_CM_PER_10MM, ROUGH_CM, ROUGH_MIN } from './school.ts'
+import { CAUSES, EVENT, EVENT_PLACES, EVENT_TIMES, MAIN, LATER_CM, PRESET, RAIN_CM_PER_10MM, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import Spots from './Spots.tsx'
 import { bodyWord, depthCm, highest } from './status.ts'
 
@@ -94,15 +95,15 @@ export default function DetailTab(v: View & { waiting: boolean }) {
                 <Row name="สูงสุด" note={startOfDay(f.peakT) === EVENT.day ? undefined : versus(f.peak)}>{about(f.peakT)} น.</Row>
                 <Row name="ลานแห้ง">{about(f.end)} น.</Row>
                 <Row name="ท่วมนาน">{lasting(Math.round((f.end - f.start) / (10 * MIN)) * 10 * MIN)}</Row>
-                <Row name={`${MAIN} ลึกสุด`} note={bodyWord(depthCm(f, limit))}>{cmText(depthCm(f, limit), rough)} ซม.</Row>
+                <Row name={`${MAIN} ลึกสุด`} note={bodyWord(depthCm(f, limit))}>{cmText(depthCm(f, limit), rough, isLater(f.peakT, now))} ซม.</Row>
                 {storm && <Row name="ฝนช่วงน้ำท่วม" note={more.hi - more.mid >= 1 ? `ถ้าตกมากสุดตามพยากรณ์ น้ำจะสูงขึ้นอีก ${Math.round(more.hi - more.mid)} ซม.` : undefined}>{mmText(storm)}</Row>}
               </dl>
-              <Spots spots={placeFloods(pts, v, f)} rough={rough} />
+              <Spots spots={placeFloods(pts, v, f)} rough={rough} later={isLater(f.peakT, now)} />
               {sum(f)}
             </article>
           )
         })}
-        {rough && next.length > 0 && <p className="fine">ความลึกคลาดได้ราว ±{ROUGH_CM} ซม. เวลาคลาดได้ราว ±{ROUGH_MIN} นาที เพราะยังกะจากภาพ</p>}
+        {rough && next.length > 0 && <p className="fine">ความลึกวันนี้คลาดได้ราว ±{ROUGH_CM} ซม. วันต่อ ๆ ไปราว ±{LATER_CM} ซม. เวลาคลาดได้ราว ±{ROUGH_MIN} นาที</p>}
       </section>
 
       <section>
@@ -182,7 +183,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
         <h2>เชื่อได้แค่ไหน</h2>
         <dl className="tall">
           <Row name="เวลาและระดับน้ำทะเล">ค่อนข้างแม่น คิดจากตารางน้ำสถานีเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์ กองทัพเรือ ระดับใช้ศูนย์เดียวกับตาราง</Row>
-          <Row name="ผลของลม">ปานกลาง ใช้พยากรณ์ NOAA {wind ? `รอบ ${dayShort(wind.cycle)} ${clock(wind.cycle)} น.` : 'ซึ่งตอนนี้ยังดึงไม่ได้'} ยังไม่ได้เทียบกับน้ำจริงในชุมพร</Row>
+          <Row name="ผลของลม">ปานกลาง ใช้พยากรณ์ NOAA {wind ? `รอบ ${dayShort(wind.cycle)} ${clock(wind.cycle)} น.` : 'ซึ่งตอนนี้ยังดึงไม่ได้'} คูณ {WIND_GAIN} เพราะเทียบกับเครื่องวัดน้ำทะเลจริงของกรมทรัพยากรธรณีที่หลังสวนและประจวบคีรีขันธ์ช่วงมรสุมแล้ว NOAA บอกต่ำไป พยากรณ์ล่วงหน้า 1 วันยังคลาดได้ราว 7 ซม.</Row>
           <Row name="ความลึกในโรงเรียน">{rough ? 'เป็นค่าประมาณ จะแม่นขึ้นเมื่อมีคนวัดคราบน้ำแล้วบันทึก' : `คิดจากค่าที่บันทึกไว้ ยิ่งบันทึกหลายครั้งยิ่งแม่น${places === PRESET.places ? ' แต่ระดับพื้นที่ต่างกันของแต่ละจุดยังกะจากภาพ' : ''}`}</Row>
           <Row name="ฝน">แม่นน้อยที่สุด ปริมาณฝนใช้ค่าเฉลี่ยของแบบจำลองจาก <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>{rain ? ` ดึงเมื่อ ${clock(rain.got)} น.` : ''} ส่วนที่ว่าฝนทำให้น้ำสูงขึ้นเท่าไหร่ยังเป็นค่าประมาณ</Row>
           <Row name="สิ่งที่ยังไม่ได้คิด">น้ำหลากจากคลอง คลื่น และท่อระบายน้ำอุดตัน</Row>

@@ -1,5 +1,5 @@
 import { createTidePredictor } from '@neaps/tide-predictor'
-import { MEAN_LEVEL, NOAA_SEASONAL_SHARE, SEASONAL_CONSTITUENTS, TIDE_CONSTITUENTS } from './constants.ts'
+import { MEAN_LEVEL, NOAA_SEASONAL_SHARE, SEASONAL_CONSTITUENTS, TIDE_CONSTITUENTS, WIND_GAIN } from './constants.ts'
 
 export const MIN = 60_000
 export const HOUR = 3_600_000
@@ -26,7 +26,7 @@ export const seasonAt = (t: number) => season.getWaterLevelAtTime({ time: new Da
 const lerp = (a: Point, b: Point, t: number) => a.level + ((b.level - a.level) * (t - a.t)) / (b.t - a.t)
 
 /** น้ำสูงหรือต่ำกว่าปกติของฤดูเท่าไหร่ เมื่อ NOAA บอกว่าลมดันน้ำขึ้น wind เมตร */
-export const anomaly = (wind: number, seasonal: number) => wind - NOAA_SEASONAL_SHARE * seasonal
+export const anomaly = (wind: number, seasonal: number) => WIND_GAIN * (wind - NOAA_SEASONAL_SHARE * seasonal)
 
 /** ส่วนต่างจากปกติของฤดู ณ เวลา t — พ้นช่วงพยากรณ์แล้วค่อย ๆ กลับสู่ปกติใน 24 ชม. */
 export function departureAt(t: number, surge: Surge | null, seasonal = seasonAt(t)): number {

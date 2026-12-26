@@ -1,5 +1,5 @@
 import { about, DAY, type Point, relDay } from './engine.ts'
-import { cmText, deepAt, type Place, wetSpans } from './forecast.ts'
+import { cmText, deepAt, isLater, type Place, wetSpans } from './forecast.ts'
 import { MAIN } from './school.ts'
 
 /** เต็มแถบ = กี่ ซม. */
@@ -14,11 +14,13 @@ type Props = {
   rough: boolean
   /** ความลึกที่ลานตอนที่กำลังดู (ซม.) */
   depth: number
+  /** กำลังดูวันต่อ ๆ ไป */
+  later: boolean
   pooled: string[]
 }
 
 /** ระดับน้ำทุกจุดในโรงเรียนตอนที่กำลังดู เรียงจากพื้นต่ำไปสูง พร้อมรอบที่กำลังจะมา */
-export default function Levels({ now, pts, limit, places, rough, depth, pooled }: Props) {
+export default function Levels({ now, pts, limit, places, rough, depth, later, pooled }: Props) {
   const all: Place[] = [{ name: MAIN, up: 0 }, ...places].sort((a, b) => a.up - b.up)
   return (
     <>
@@ -32,10 +34,10 @@ export default function Levels({ now, pts, limit, places, rough, depth, pooled }
           return (
             <li key={p.name} className={cm ? 'wet' : ''}>
               <b>{p.name}</b>
-              <strong>{cm ? <>{cmText(cm, rough)}<small>ซม.</small></> : pooled.includes(p.name) ? 'น้ำขัง' : 'แห้ง'}</strong>
+              <strong>{cm ? <>{cmText(cm, rough, later)}<small>ซม.</small></> : pooled.includes(p.name) ? 'น้ำขัง' : 'แห้ง'}</strong>
               <i><s style={{ width: pct(cm) }} />{next && <u style={{ left: pct(next.cm) }} />}</i>
               {inside ? <span>น้ำจะลดราว {about(inside.end)} น.{trapped && ` แต่${trapped}`}</span> : pooled.includes(p.name) && <span>น้ำข้างนอกลดแล้ว แต่ยัง{trapped}</span>}
-              <span>{next ? `${relDay(next.start, now)} ${about(next.start)}–${about(next.end)} น. ลึกสุด ${cmText(next.cm, rough)} ซม.` : `7 วันนี้น้ำไม่น่าถึง${inside ? 'อีก' : ''}`}</span>
+              <span>{next ? `${relDay(next.start, now)} ${about(next.start)}–${about(next.end)} น. ลึกสุด ${cmText(next.cm, rough, isLater(next.start, now))} ซม.` : `7 วันนี้น้ำไม่น่าถึง${inside ? 'อีก' : ''}`}</span>
             </li>
           )
         })}

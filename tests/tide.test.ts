@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calibrate, clock, DAY, departureAt, extremes, fromInput, HOUR, levelAt, monthStart, series, spansAbove, startOfDay } from '../app/src/engine.ts'
-import { deepAt, fromHash, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, schoolSeries, toHash, versus, wetSpans } from '../app/src/forecast.ts'
+import { cmText, deepAt, fromHash, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, schoolSeries, toHash, versus, wetSpans } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
+import { WIND_GAIN } from '../app/src/constants.ts'
 import { parseHeader } from '../app/src/noaa.ts'
-import { PRESET } from '../app/src/school.ts'
+import { EVENT, PRESET } from '../app/src/school.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
 const OFFICIAL: [string, number][] = [
@@ -53,9 +54,9 @@ test('บันทึกหนึ่งครั้งคำนวณระด�
 
 test('ผลของลม: ในช่วงพยากรณ์ใช้ NOAA ไม่นับฤดูกาลซ้ำ พ้นช่วงแล้วกลับสู่ปกติ', () => {
   const s = { cycle: 0, points: [{ t: 0, level: 0.1 }, { t: HOUR, level: 0.3 }] }
-  assert.ok(Math.abs(departureAt(HOUR / 2, s, 0) - 0.2) < 1e-9)
-  assert.ok(Math.abs(departureAt(HOUR / 2, s, 0.2) - (0.2 - 0.51 * 0.2)) < 1e-9)
-  assert.ok(Math.abs(departureAt(HOUR + DAY / 2, s, 0) - 0.15) < 1e-9)
+  assert.ok(Math.abs(departureAt(HOUR / 2, s, 0) - WIND_GAIN * 0.2) < 1e-9)
+  assert.ok(Math.abs(departureAt(HOUR / 2, s, 0.2) - WIND_GAIN * (0.2 - 0.51 * 0.2)) < 1e-9)
+  assert.ok(Math.abs(departureAt(HOUR + DAY / 2, s, 0) - WIND_GAIN * 0.15) < 1e-9)
   assert.equal(departureAt(HOUR + 2 * DAY, s, 0.05), 0)
   assert.equal(departureAt(-1, s, 0.05), 0)
 })
@@ -131,7 +132,13 @@ test('จุดที่ต่ำกว่าลาน: มีน้ำก่อ
   assert.deepEqual([deepAt({ name: 'ทางเดิน', up: -10, rim: 14 }, 3), deepAt({ name: 'ทางเดิน', up: -10, rim: 14 }, 6)], [0, 16])
 })
 
+test('ความลึกที่กะไว้บอกเป็นช่วง วันต่อ ๆ ไปช่วงกว้างกว่า', () => {
+  assert.deepEqual([cmText(20, true), cmText(20, true, true), cmText(3, true), cmText(20, false, true)], ['15–25', '12–28', '0–8', '20'])
+  assert.deepEqual([isLater(fromInput('2026-12-27T00:00'), fromInput('2026-12-26T23:59')), isLater(fromInput('2026-12-26T23:59'), fromInput('2026-12-26T00:00'))], [true, false])
+})
+
 test('ค่าตั้งต้นของโรงเรียนตรงกับที่เห็นวันที่ 26 ธ.ค. 2569', () => {
+  assert.equal(Math.round((EVENT.peak - PRESET.limit) * 100), 10)
   // ตอนน้ำสูงสุด ลานลึกราว 10 ซม.
   const at = (name: string, yard: number) => deepAt(PRESET.places.find((p) => p.name === name)!, yard)
   assert.equal(at('ทางเดินอาคาร 5', 10), 20)
@@ -151,9 +158,9 @@ test('เวลาน้ำสูงสุดที่โรงเรียน�
 })
 
 test('เทียบกับวันที่น้ำท่วม 26 ธ.ค. 2569', () => {
-  assert.equal(versus(3.39), 'สูงกว่าวันที่ 26 ธ.ค. 69 อยู่ 8 ซม.')
-  assert.equal(versus(3.13, true), 'ต่ำกว่า 18 ซม.')
-  assert.equal(versus(3.31), 'ใกล้เคียงวันที่ 26 ธ.ค. 69')
+  assert.equal(versus(EVENT.peak + 0.08), 'สูงกว่าวันที่ 26 ธ.ค. 69 อยู่ 8 ซม.')
+  assert.equal(versus(EVENT.peak - 0.18, true), 'ต่ำกว่า 18 ซม.')
+  assert.equal(versus(EVENT.peak), 'ใกล้เคียงวันที่ 26 ธ.ค. 69')
 })
 
 /** คำตอบจำลองตามรูปแบบของ Open-Meteo: เวลาเป็นวินาที ฝนเป็นของชั่วโมงก่อนหน้า */
