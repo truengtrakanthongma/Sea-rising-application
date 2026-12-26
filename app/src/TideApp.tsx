@@ -94,7 +94,7 @@ export default function TideApp() {
     <>
       <header>
         <p>น้ำทะเลหนุน <b>บ้านหัวถนน</b></p>
-        <button type="button" onClick={share}>ส่งต่อ</button>
+        <button type="button" onClick={share} disabled={windState === 'loading' && !wind}>ส่งต่อ</button>
       </header>
       <main>
         {tab === 'today' && <TodayTab {...view} windState={windState} onRecord={() => go('record')} />}

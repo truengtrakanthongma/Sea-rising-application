@@ -32,7 +32,9 @@ export default function TodayTab(v: View & { windState: 'loading' | 'ok' | 'erro
             </li>
           ))}
         </ol>
-        <p>ตอนนี้น้ำ{rising ? 'กำลังขึ้น' : 'กำลังลง'}{v.windState === 'loading' && !wind && ' · กำลังเพิ่มพยากรณ์ลม ตัวเลขอาจเปลี่ยนเล็กน้อย'}</p>
+        {v.windState === 'loading' && !wind
+          ? <p><b>รอสักครู่ กำลังคิดผลของลม</b> ตัวเลขข้างบนยังเปลี่ยนได้</p>
+          : <p>ตอนนี้น้ำ{rising ? 'กำลังขึ้น' : 'กำลังลง'}</p>}
       </section>
 
       {limit === null && (
