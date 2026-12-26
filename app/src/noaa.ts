@@ -9,7 +9,9 @@ import { DAY, HOUR, type Point, type Surge } from './engine.ts'
 const BUCKET = 'https://noaa-gestofs-pds.s3.amazonaws.com'
 /** ก่อนหน้านี้ไฟล์ของ NOAA เป็นแบบบีบอัด อ่านทีละจุดไม่ได้ */
 const ARCHIVE_START = Date.UTC(2026, 7, 16)
+/** 3 วันแรกอ่านทุก 3 ชั่วโมง หลังจากนั้นทุก 6 ชั่วโมง */
 const SAMPLE_HOURS = 3
+const FINE_HOURS = 72
 const PARALLEL = 12
 
 const two = (n: number) => String(n).padStart(2, '0')
@@ -116,8 +118,11 @@ const surgeAt = async ([all, tide]: [Source, Source], i: number): Promise<Point>
   return { t: all.t0 + i * all.dt, level: a - b }
 }
 
+/** NOAA ออกรอบใหม่ทุก 6 ชั่วโมง และเผยแพร่หลังเริ่มรอบราว 7.5 ชั่วโมง ก่อนหน้านั้นจึงยังไม่มีอะไรใหม่ให้โหลด */
+export const isFresh = (s: Surge, now: number) => now - s.cycle < 13 * HOUR
+
 /** พยากรณ์รอบล่าสุด (ออกทุก 6 ชั่วโมง ล่วงหน้าประมาณ 7 วัน) */
-export async function fetchSurge(now: number, onProgress: (ratio: number) => void): Promise<Surge> {
+export async function fetchSurge(now: number): Promise<Surge> {
   let cycle = Math.floor(now / (6 * HOUR)) * 6 * HOUR
   let pair: [Source, Source] | null = null
   let error: unknown
@@ -129,17 +134,16 @@ export async function fetchSurge(now: number, onProgress: (ratio: number) => voi
   const every = Math.max(1, Math.round((SAMPLE_HOURS * HOUR) / pair[0].dt))
   const last = Math.min(pair[0].layout.records, pair[1].layout.records) - 1
   const want: number[] = []
-  for (let i = 0; i < last; i += every) want.push(i)
+  const fine = Math.round((FINE_HOURS * HOUR) / pair[0].dt)
+  for (let i = 0; i < last; i += i < fine ? every : every * 2) want.push(i)
   want.push(last)
   const points: Point[] = new Array(want.length)
   let next = 0
-  let done = 0
   await Promise.all(
     Array.from({ length: PARALLEL / 2 }, async () => {
       while (next < want.length) {
         const k = next++
         points[k] = await surgeAt(pair, want[k])
-        onProgress(++done / want.length)
       }
     }),
   )

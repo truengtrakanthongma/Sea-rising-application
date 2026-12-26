@@ -1,9 +1,34 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 
-// https://vite.dev/config/
+/** รวมสคริปต์และสไตล์ไว้ในไฟล์ HTML ไฟล์เดียว เว็บจึงไม่พังตอนอัปเดตเพราะไฟล์เก่าหาย */
+const singleFile = (): Plugin => ({
+  name: 'single-file',
+  enforce: 'post',
+  generateBundle(_, bundle) {
+    const html = Object.values(bundle).find((f) => f.fileName === 'index.html')
+    if (html?.type !== 'asset') throw new Error('ไม่พบ index.html')
+    let page = String(html.source)
+    for (const f of Object.values(bundle)) {
+      if (f === html) continue
+      const isCss = f.fileName.endsWith('.css')
+      const tag = isCss ? /\s*<link rel="stylesheet"[^>]*href="\.\/assets\/[^>]*>/ : /\s*<script type="module"[^>]*src="\.\/assets\/[^>]*><\/script>/
+      if (!tag.test(page)) throw new Error(`แทรก ${f.fileName} ไม่ได้`)
+      const code = f.type === 'chunk' ? f.code : String(f.source)
+      page = page.replace(tag, '')
+      page = isCss
+        ? page.replace('</head>', () => `<style>${code}</style>\n  </head>`)
+        : page.replace('</body>', () => `<script type="module">${code.replaceAll('</script', '<\\/script')}</script>\n  </body>`)
+      delete bundle[f.fileName]
+    }
+    html.source = page
+  },
+})
+
+// ต้นฉบับอยู่ใน app/ · npm run build คัดลอกผลลัพธ์ไปเป็น index.html ที่โฟลเดอร์หลัก ซึ่ง GitHub Pages ส่งออกตรง ๆ
 export default defineConfig({
-  // path แบบ relative เพื่อให้เปิดได้ทั้งบน GitHub Pages และเครื่องตัวเอง
+  root: 'app',
   base: './',
-  plugins: [react()],
+  plugins: [react(), singleFile()],
+  build: { outDir: '../dist', emptyOutDir: true, target: ['chrome87', 'safari14'] },
 })

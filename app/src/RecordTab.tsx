@@ -1,0 +1,118 @@
+import { type FormEvent, useState } from 'react'
+import { calibrate, clock, dayShort, type Entry, fromInput, MIN, seaDuring } from './engine.ts'
+import type { View } from './forecast.ts'
+import { fetchPastSurge } from './noaa.ts'
+import { BODY, COMMON_LEVEL } from './status.ts'
+import { newId } from './useLocalStorage.ts'
+
+type Props = View & {
+  entries: Entry[]
+  setEntries: (e: Entry[]) => void
+  setLag: (n: number) => void
+  fromShare: boolean
+  onDone: () => void
+  toast: (s: string) => void
+}
+
+const sorted = (e: Entry[]) => [...e].sort((a, b) => b.t - a.t)
+
+export default function RecordTab({ entries, setEntries, lag, setLag, fromShare, onDone, toast }: Props) {
+  const [depth, setDepth] = useState(0)
+  const [other, setOther] = useState(false)
+  const [when, setWhen] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [doubt, setDoubt] = useState<Entry | null>(null)
+  const [removed, setRemoved] = useState<Entry | null>(null)
+
+  function commit(entry: Entry) {
+    setEntries(sorted([...entries, entry]))
+    setDoubt(null)
+    toast('บันทึกแล้ว แอปปรับคำเตือนให้แล้ว')
+    onDone()
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    if (other && !when) return setError('เลือกวันและเวลาก่อน')
+    const t = other ? fromInput(when) : Date.now()
+    if (t > Date.now() + MIN) return setError('เวลานี้ยังมาไม่ถึง เลือกเวลาที่ผ่านมาแล้ว')
+    setBusy(true)
+    const wind = await fetchPastSurge(t - lag * MIN).catch(() => null)
+    setBusy(false)
+    const entry: Entry = { id: newId(), t, depth, note: '', wind }
+    // บันทึกผิดครั้งเดียวทำให้แอปเตือนผิดทุกวัน จึงถามก่อน
+    if (calibrate([entry], lag)!.level < COMMON_LEVEL) setDoubt(entry)
+    else commit(entry)
+  }
+
+  return (
+    <>
+      <section>
+        <h1>บันทึกน้ำเข้าโรงเรียน</h1>
+        <p>วัดตรงจุดเดิมทุกครั้ง เลือกจุดที่น้ำเข้าก่อนที่อื่น เช่น ประตูโรงเรียน</p>
+        <form onSubmit={save} noValidate>
+          <fieldset>
+            <legend>น้ำสูงแค่ไหน</legend>
+            <div className="choices">
+              {BODY.map((b) => (
+                <button type="button" key={b.cm} aria-pressed={depth === b.cm} onClick={() => setDepth(b.cm)}>
+                  <b>{b.label}</b>{b.cm} ซม.
+                </button>
+              ))}
+            </div>
+            <div className="stepper">
+              <button type="button" onClick={() => setDepth(Math.max(0, depth - 1))} aria-label="ลด 1 เซนติเมตร">−</button>
+              <label>
+                <input id="depth" inputMode="numeric" value={depth} onFocus={(e) => e.target.select()} onChange={(e) => setDepth(Math.min(300, Number(e.target.value.replace(/\D/g, ''))))} aria-label="ความลึกเป็นเซนติเมตร" />
+                ซม.
+              </label>
+              <button type="button" onClick={() => setDepth(Math.min(300, depth + 1))} aria-label="เพิ่ม 1 เซนติเมตร">+</button>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>เมื่อไหร่</legend>
+            <div className="choices">
+              <button type="button" aria-pressed={!other} onClick={() => setOther(false)}><b>ตอนนี้</b></button>
+              <button type="button" aria-pressed={other} onClick={() => setOther(true)}><b>เวลาอื่น</b></button>
+            </div>
+            {other && <input id="when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="วันและเวลาที่น้ำเข้า" />}
+          </fieldset>
+          {error && <p className="error" role="alert">{error}</p>}
+          {doubt ? (
+            <div className="doubt" role="alert">
+              <p><b>แน่ใจไหม</b> {dayShort(doubt.t)} {clock(doubt.t)} น. น้ำทะเลไม่ได้สูง ถ้าเป็นน้ำฝนไม่ต้องบันทึก เพราะแอปจะเตือนผิด</p>
+              <button type="button" className="main" onClick={() => setDoubt(null)}>กลับไปแก้</button>
+              <button type="button" onClick={() => commit(doubt)}>เป็นน้ำทะเลจริง บันทึกเลย</button>
+            </div>
+          ) : (
+            <button type="submit" className="main" disabled={busy}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</button>
+          )}
+        </form>
+      </section>
+
+      <section>
+        <h2>ที่บันทึกไว้</h2>
+        {!entries.length && <p>{fromShare ? 'ตอนนี้ใช้ข้อมูลจากลิงก์ที่มีคนส่งให้' : 'ยังไม่มี'}</p>}
+        <ul className="log">
+          {entries.map((e) => (
+            <li key={e.id}>
+              <span><b>{e.depth} ซม.</b> {dayShort(e.t)} {clock(e.t)} น.
+                {seaDuring(e, lag) - e.depth / 100 < COMMON_LEVEL && <small>ตอนนั้นทะเลไม่สูง ถ้าเป็นน้ำฝนให้ลบออก</small>}
+              </span>
+              <button type="button" onClick={() => { setEntries(entries.filter((x) => x.id !== e.id)); setRemoved(e) }} aria-label={`ลบ ${dayShort(e.t)} ${clock(e.t)}`}>ลบ</button>
+            </li>
+          ))}
+        </ul>
+        {removed && <p className="undo">ลบแล้ว <button type="button" onClick={() => { setEntries(sorted([...entries, removed])); setRemoved(null) }}>เอากลับมา</button></p>}
+        <details>
+          <summary>น้ำมาช้าหรือเร็วกว่าที่แอปบอก</summary>
+          <label>น้ำถึงโรงเรียนช้ากว่าทะเลกี่นาที
+            <input id="lag" inputMode="numeric" value={lag} onChange={(e) => setLag(Math.min(360, Number(e.target.value.replace(/\D/g, ''))))} />
+          </label>
+        </details>
+      </section>
+    </>
+  )
+}

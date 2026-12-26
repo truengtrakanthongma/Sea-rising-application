@@ -1,5 +1,5 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
-import { clock, DAY, dayShort, type Extreme, HOUR, metres, type Point, startOfDay, thaiDow, thaiHour } from './engine.ts'
+import { clock, DAY, dayShort, type Extreme, HOUR, metres, type Point, startOfDay, thaiHour } from './engine.ts'
 
 type Props = {
   pts: Point[]
@@ -8,7 +8,6 @@ type Props = {
   nowLevel: number
   /** ระดับทะเลที่น้ำเริ่มเข้าโรงเรียน */
   limit: number | null
-  long: boolean
 }
 
 const TOP = 34
@@ -16,7 +15,7 @@ const BOTTOM = 46
 const GAUGE = 44
 
 /** กราฟระดับน้ำ โดยใช้ไม้วัดระดับน้ำเป็นแกนตั้ง */
-export default function Chart({ pts, marks, now, nowLevel, limit, long }: Props) {
+export default function Chart({ pts, marks, now, nowLevel, limit }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(720)
   const [hover, setHover] = useState<number | null>(null)
@@ -26,7 +25,7 @@ export default function Chart({ pts, marks, now, nowLevel, limit, long }: Props)
     return () => ro.disconnect()
   }, [])
 
-  const H = w < 560 ? 330 : 400
+  const H = w < 560 ? 280 : 340
   const t0 = pts[0].t
   const t1 = pts[pts.length - 1].t
   const levels = pts.map((p) => p.level).concat(limit ?? [], nowLevel)
@@ -46,12 +45,11 @@ export default function Chart({ pts, marks, now, nowLevel, limit, long }: Props)
 
   const days: number[] = []
   for (let d = startOfDay(t0); d < t1; d += DAY) days.push(d)
-  const dayW = X(t0 + DAY) - left
   const ticks: number[] = []
-  if (!long) for (let t = Math.ceil(t0 / (6 * HOUR)) * 6 * HOUR; t < t1; t += HOUR) if (thaiHour(t) % (w < 560 ? 12 : 6) === 0) ticks.push(t)
+  for (let t = Math.ceil(t0 / (6 * HOUR)) * 6 * HOUR; t < t1; t += HOUR) if (thaiHour(t) % (w < 560 ? 12 : 6) === 0) ticks.push(t)
 
   const showNow = now > t0 && now < t1
-  const shown = marks.filter((m) => m.t > t0 && m.t < t1 && (!long || (m.high && w >= 560)))
+  const shown = marks.filter((m) => m.t > t0 && m.t < t1)
 
   const move = (e: PointerEvent) => {
     const x = e.clientX - box.current!.getBoundingClientRect().left
@@ -63,19 +61,12 @@ export default function Chart({ pts, marks, now, nowLevel, limit, long }: Props)
 
   return (
     <div className="chart" ref={box} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
-      <svg width={w} height={H} role="img" aria-label="กราฟระดับน้ำทะเลที่เกาะมัตโพน ค่าทั้งหมดอยู่ในตารางด้านล่าง">
+      <svg width={w} height={H} role="img" aria-label="กราฟระดับน้ำทะเลที่เกาะมัตโพน">
         <defs>
           <clipPath id="above">
             <rect x={left} y={0} width={w} height={limit === null ? 0 : Math.max(0, Y(limit))} />
           </clipPath>
         </defs>
-
-        {/* เวลาเรียน จันทร์–ศุกร์ 08:00–16:00 */}
-        {days.map((d) => {
-          const [a, b] = [Math.max(left, X(d + 8 * HOUR)), Math.min(w, X(d + 16 * HOUR))]
-          const weekday = thaiDow(d) % 6 !== 0
-          return weekday && b > a ? <rect key={d} className="school" x={a} y={TOP} width={b - a} height={floor - TOP} /> : null
-        })}
 
         <path className="water" d={area} />
         <path className="flood" d={area} clipPath="url(#above)" />
@@ -88,8 +79,8 @@ export default function Chart({ pts, marks, now, nowLevel, limit, long }: Props)
             <g key={d}>
               {X(d) > left && <line className="day" x1={a} x2={a} y1={TOP} y2={H} />}
               {b - a > 52 && (
-                <text className="daylabel" x={long ? (a + b) / 2 : a + 6} y={H - 6} textAnchor={long ? 'middle' : 'start'}>
-                  {long && dayW < 74 ? dayShort(d).split(' ').slice(0, 2).join(' ') : dayShort(d)}
+                <text className="daylabel" x={a + 6} y={H - 6}>
+                  {dayShort(d)}
                 </text>
               )}
             </g>
@@ -102,7 +93,7 @@ export default function Chart({ pts, marks, now, nowLevel, limit, long }: Props)
         {limit !== null && (
           <g>
             <line className="limit" x1={left} x2={w} y1={Y(limit)} y2={Y(limit)} />
-            <text className="limitlabel" x={w - 4} y={TOP - 18} textAnchor="end">เส้นแดง {metres(limit)} ม. น้ำเริ่มเข้าโรงเรียน</text>
+            <text className="limitlabel" x={w - 4} y={TOP - 18} textAnchor="end">เหนือเส้นแดง = น้ำเข้าโรงเรียน</text>
           </g>
         )}
 
