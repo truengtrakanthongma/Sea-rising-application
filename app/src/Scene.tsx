@@ -108,10 +108,14 @@ const Desk = () => (
 const Bench = () => (
   <g className="bench"><path d={`M-20 0V${-40 * K}M20 0V${-40 * K}`} /><rect x="-29" y={-44 * K} width="58" height="9" rx="3" /></g>
 )
+/** อ่างล้างจาน โครงเหล็กและก๊อกน้ำ */
+const Sink = () => (
+  <g className="sink"><path d={`M-21 0V${-72 * K}M21 0V${-72 * K}M-21 ${-16 * K}H21M10 ${-88 * K}v-20h-14v7`} /><path className="bowl" d={`M-27 ${-88 * K}H27L20 ${-68 * K}H-20z`} /></g>
+)
 const Bush = () => <path className="bush" d="M-30 0q-6 -22 12 -26 0 -24 20 -22 16 0 17 18 16 6 11 30z" />
 
-/** ภาพกว้างพอสำหรับ 4 จุดนอกจากจุดหลัก ถ้ามีมากกว่านั้นใช้จุดที่เลือกไว้ก่อน */
-const few = (p: Place[]) => (p.length <= 4 ? p : [...p.filter((x) => x.pic), ...p.filter((x) => !x.pic)].slice(0, 4))
+/** ภาพกว้างพอสำหรับ 5 จุดนอกจากจุดหลัก ถ้ามีมากกว่านั้นใช้จุดที่เลือกไว้ก่อน */
+const few = (p: Place[]) => (p.length <= 5 ? p : [...p.filter((x) => x.pic), ...p.filter((x) => !x.pic)].slice(0, 5))
 
 type Props = {
   /** ความลึกที่จุดหลัก (ซม.) ติดลบ = น้ำยังต่ำกว่าพื้น */
@@ -143,7 +147,8 @@ export default function Scene({ depth, places, left = {}, hour = 10, glide = tru
   const tight = all.length > 2
   /** ย่อของในภาพเมื่อแต่ละช่องแคบ */
   const many = all.length > 4
-  const small = many ? ' scale(.8)' : ''
+  /** จุดที่อยู่ซ้ายของจุดหลักถูกไม้วัดบัง จึงขยับและย่อมากกว่า */
+  const put = (i: number, p: Place) => `translate(${mid(i) - (many && i === main - 1 ? 6 : 0)} ${floor(p)})${many ? ` scale(${i === main - 1 ? 0.68 : 0.8})` : ''}`
   /** ช่องหลังขอบปูนที่น้ำยังไม่ล้นเข้าไป ต้องไม่วาดน้ำข้างนอกทะลุเข้ามา */
   const inner = (i: number) => SEA + cell * i + 9
   const shut = all.flatMap((p, i) => (p.rim && !at(p) ? [inner(i)] : []))
@@ -161,7 +166,7 @@ export default function Scene({ depth, places, left = {}, hour = 10, glide = tru
         </g>
         <Palm x={W - 12} y={back} s={1.5} />
         <g transform={`translate(${mid(main) + (many ? 13 : tight ? 16 : 24)} ${base})`}><Child /></g>
-        {all.map((p, i) => i !== main && <g key={p.name} transform={`translate(${mid(i)} ${floor(p)})${small}`}>{p.rim ? <Bench /> : /ห้อง|อาคาร|อาหาร/.test(p.name) ? <Desk /> : <Bush />}</g>)}
+        {all.map((p, i) => i !== main && <g key={p.name} transform={put(i, p)}>{p.rim ? <Bench /> : /ล้าง/.test(p.name) ? <Sink /> : /ห้อง|อาคาร|อาหาร/.test(p.name) ? <Desk /> : <Bush />}</g>)}
         <clipPath id="g-open"><path clipRule="evenodd" d={`M-99 -99H${W + 99}V${H + 99}H-99z${shut.map((x) => `M${x} -99h${cell - 18}V${H + 99}h${18 - cell}z`).join('')}`} /></clipPath>
         <g clipPath="url(#g-open)"><Water y={Math.min(base + 34, base - depth * K)} glide={glide} /></g>
         {all.map((p, i) => left[p.name] === POOLED && <rect key={p.name} className="pool" x={inner(i)} y={floor(p) - held(p) * K} width={cell - 18} height={held(p) * K} />)}

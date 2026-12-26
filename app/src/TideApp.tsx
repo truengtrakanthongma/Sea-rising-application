@@ -34,10 +34,11 @@ export default function TideApp() {
   const [ownLag, setLag] = useLocalStorage<number | null>('tide-lag-set', null)
   const lag = ownLag ?? (oldLag || PRESET.lag)
   const [shared, setShared] = useLocalStorage<number | null>('tide-shared-2', null)
-  // เลข 2 = นับจากหน้าอาคาร 2 รุ่นก่อนนับจากลานอาคาร 4
-  const [savedPlaces, setPlaces] = useLocalStorage<Place[]>('tide-places-2', [])
+  // เลข 2 = นับจากหน้าอาคาร 2 รุ่นก่อนนับจากลานอาคาร 4 เลข 3 = มีที่ล้างจาน หน้าห้องน้ำ และทางเชื่อมแล้ว ถ้าไม่มีแปลว่าคนลบเอง
+  const [savedPlaces, setPlaces] = useLocalStorage<Place[] | null>('tide-places-3', null)
+  const [places2] = useLocalStorage<Place[]>('tide-places-2', [])
   const [linkPlaces, setSharedPlaces] = useLocalStorage<Place[]>('tide-shared-places-2', [])
-  const [ownPlaces, sharedPlaces] = useMemo(() => [renewed(savedPlaces), renewed(linkPlaces)], [savedPlaces, linkPlaces])
+  const [ownPlaces, sharedPlaces] = useMemo(() => [savedPlaces ?? renewed(places2), renewed(linkPlaces)], [savedPlaces, places2, linkPlaces])
   const [oldPlaces] = useLocalStorage<Place[]>('tide-places', [])
   const preset = useMemo(() => withOldPlaces(oldPlaces), [oldPlaces])
   const [surge, windState] = useFeed<Surge>('tide-surge', () => fetchSurge(Date.now()), (x) => isFresh(x, Date.now()), now)

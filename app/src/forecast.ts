@@ -3,7 +3,7 @@ import { SCHOOL_NAME } from './constants.ts'
 import { about, clock, DAY, dayFull, type Entry, type Extreme, extremes, HOUR, metres, MIN, type Point, relDay, seaTime, series, type Span, spansAbove, startOfDay, type Surge, wallClock } from './engine.ts'
 import { type Gauge, GAUGE, gaugeFix, moving, reading } from './gauge.ts'
 import { type Rain, rainLift } from './rain.ts'
-import { EVENT, LATER_CM, MAIN, MAIN_DOOR, OLD_MAIN, PRESET, READ_CM, ROUGH_CM, WAS_UP } from './school.ts'
+import { ADDED, EVENT, LATER_CM, MAIN, MAIN_DOOR, OLD_MAIN, PRESET, READ_CM, ROUGH_CM, WAS_UP } from './school.ts'
 import { bodyWord, depthCm, highest, type Risk, riskOf, wordOf } from './status.ts'
 
 /**
@@ -11,10 +11,11 @@ import { bodyWord, depthCm, highest, type Risk, riskOf, wordOf } from './status.
  * rim = ขอบกั้นสูงจากพื้นจุดนั้นกี่ ซม. น้ำต้องล้นขอบก่อนจึงเข้า และขังอยู่แค่ขอบเมื่อน้ำข้างนอกลด
  * keep = พื้นราบ น้ำข้างนอกลดแล้วยังมีน้ำตื้น ๆ ค้างบนพื้นราวเท่านี้ (ซม.)
  * door = น้ำที่จุดนั้นลึกเท่านี้ (ซม.) จะเข้าห้อง
- * pic = แสดงในภาพหน้าแรก ซึ่งมีที่พอสำหรับ 4 จุดนอกจากจุดหลัก
+ * yard = ที่โล่ง ไม่มีห้องเก็บของ จึงไม่ใช้คิดว่าต้องยกของในห้องสูงเท่าไหร่
+ * pic = แสดงในภาพหน้าแรก ซึ่งมีที่พอสำหรับ 5 จุดนอกจากจุดหลัก
  */
-export type Place = { name: string; up: number; rim?: number; keep?: number; door?: number; pic?: boolean }
-export const MAX_PLACES = 10
+export type Place = { name: string; up: number; rim?: number; keep?: number; door?: number; yard?: boolean; pic?: boolean }
+export const MAX_PLACES = 14
 export const MAX_UP = 100
 
 /** rough = ยังใช้ค่าตั้งต้นที่กะจากภาพ ไม่ใช่ค่าที่วัดจริง */
@@ -30,12 +31,18 @@ export const isLater = (t: number, now: number) => startOfDay(t) > startOfDay(no
 
 /** น้ำที่จุดหลักต้องลึกกว่านี้ (ซม.) น้ำจึงเข้าจุดนั้น */
 export const gate = (p: Place) => p.up + (p.rim ?? 0)
+/** น้ำสูงเท่านี้ (เมตร) จุดที่ต่ำที่สุดจึงเริ่มมีน้ำ */
+export const firstLevel = ({ limit, places }: Pick<View, 'limit' | 'places'>) => limit + Math.min(0, ...places.map(gate)) / 100
+/** รอบที่น้ำถึงจุดหลัก start และ end คือตอนที่จุดแรกมีน้ำและจุดสุดท้ายแห้ง */
+export const floodSpans = (pts: Point[], v: Pick<View, 'limit' | 'places'>) => spansAbove(pts, firstLevel(v)).filter((s) => s.peak > v.limit)
 /** น้ำที่ยังค้างอยู่หลังน้ำข้างนอกลดแล้ว (ซม.) */
 export const held = (p: Place) => p.rim ?? p.keep ?? 0
 /** คำบอกสถานะของจุดที่ยังมีน้ำค้าง */
 export const POOLED = 'น้ำขัง'
 /** ค้างเท่าไหร่ และเอาออกอย่างไร ('' = น้ำลดเองจนหมด) */
 export const heldText = (p: Place) => (p.rim ? `ขังราว ${p.rim} ซม. ต้องสูบออก` : p.keep ? 'ขังตื้น ๆ ต้องกวาดออก' : '')
+/** ชื่อจุดที่น้ำเข้าก่อน ถ้าสูงเท่ากันบอกทุกจุด (รายการต้องเรียงแล้ว) */
+export const firstIn = (p: Place[]) => p.filter((x) => gate(x) === gate(p[0])).map((x) => x.name).join('และ')
 /** เรียงตามลำดับที่น้ำเข้า */
 export const sortPlaces = (p: Place[]) => [...p].sort((a, b) => gate(a) - gate(b))
 /** ทุกจุดรวมจุดหลัก เรียงตามลำดับที่น้ำเข้า */
@@ -48,7 +55,7 @@ export const deepAt = (p: Place, depth: number) => (depth - gate(p) > 0.5 ? Math
 
 /** ลมมรสุมทำให้น้ำสูงขึ้นได้ถึงเท่านี้ (เมตร) ถ้าไม่มีข้อมูลลมจึงห้ามบอกว่าน้ำไม่ถึง */
 export const WIND_MAX = 0.35
-export const LOW_ONLY = `${MAIN}แห้ง แต่จุดที่ต่ำกว่ามีน้ำ`
+export const LOW_ONLY = `${MAIN} แห้ง แต่จุดที่ต่ำกว่ามีน้ำ`
 export const NO_WIND = 'ยังบอกไม่ได้ เพราะยังไม่มีข้อมูลลม'
 
 /** เส้นน้ำมีจุดทุกเท่านี้ */
@@ -80,14 +87,15 @@ function answer(v: View, pts: Point[], turns: Extreme[], floods: Span[]): Answer
     const cm = depthCm(flood, limit)
     const deep = `${cmText(cm, rough, isLater(flood.peakT, now))} ซม. (${bodyWord(cm)})`
     const inside = flood.start <= now
+    const spots = placeFloods(pts, { limit, places: withMain(places) }, flood)
     return {
       risk: 'flood',
       flood,
-      spots: placeFloods(pts, { limit, places: withMain(places) }, flood),
-      detail: !inside ? `${MAIN} ลึกสุดราว ${deep}` : now > flood.peakT ? `${MAIN} น่าจะแห้งราว ${about(flood.end)} น.` : `สูงสุดราว ${about(flood.peakT)} น. ${MAIN} ลึกราว ${deep}`,
+      spots,
+      detail: !inside ? `${MAIN} ลึกสุดราว ${deep}` : now > flood.peakT ? `น่าจะลดหมดทุกจุดราว ${about(flood.end)} น.` : `สูงสุดราว ${about(flood.peakT)} น. ${MAIN} ลึกราว ${deep}`,
       title: inside ? (now > flood.peakT ? 'น้ำในโรงเรียนกำลังลด' : 'น้ำน่าจะเข้าโรงเรียนแล้ว') : `${relDay(flood.start, now)} น้ำจะเข้าโรงเรียน`,
       steps: [
-        { t: flood.start, text: 'น้ำเริ่มเข้า', short: 'เริ่มเข้า' },
+        { t: flood.start, text: 'น้ำเริ่มเข้า', short: 'เริ่มเข้า', note: firstIn(spots) },
         { t: flood.peakT, text: 'น้ำสูงสุด', short: 'สูงสุด', note: `${MAIN} ลึกราว ${deep}` },
         { t: flood.end, text: 'น้ำลดหมด', short: 'ลดหมด' },
       ],
@@ -99,13 +107,14 @@ function answer(v: View, pts: Point[], turns: Extreme[], floods: Span[]): Answer
   const blind = !wind && soon.level > limit - WIND_MAX
   const dip = places.flatMap((p) => wetSpans(pts, limit, p)).filter((s) => s.end > now && s.start < now + 36 * HOUR).sort((a, b) => a.start - b.start)[0]
   const spots = dip && !blind ? lowFloods(pts, v, startOfDay(dip.peakT)) : []
-  const risk = blind || spots.length ? 'watch' : riskOf(soon.level, limit)
+  const first = firstLevel(v)
+  const risk = blind || spots.length ? 'watch' : riskOf(soon.level, limit, first)
   return {
     risk,
     flood: null,
     spots,
-    detail: spots.length ? `${spots.map((s) => s.name).join(', ')} ราว ${about(Math.min(...spots.map((s) => s.wet!.start)))}–${about(Math.max(...spots.map((s) => s.wet!.end)))} น.` : blind ? `ไม่มีข้อมูลลม ซึ่งอาจทำให้น้ำสูงขึ้นอีก ${Math.round(WIND_MAX * 100)} ซม.` : risk === 'watch' ? `สูงสุดราว ${about(soon.t)} น. อาจมีน้ำตื้น ๆ ที่${MAIN}` : `น้ำสูงสุด ${metres(soon.level)} เมตร`,
-    title: spots.length ? (dip.start <= now ? LOW_ONLY : `${relDay(dip.start, now)} น้ำจะท่วมเฉพาะจุดต่ำ`) : blind ? 'ยังบอกไม่ได้ว่าน้ำจะถึงไหม' : risk === 'ok' ? '7 วันนี้น้ำไม่ถึงโรงเรียน' : `${relDay(soon.t, now)} ${wordOf(soon.level, limit)}`,
+    detail: spots.length ? `${spots.map((s) => s.name).join(', ')} ราว ${about(Math.min(...spots.map((s) => s.wet!.start)))}–${about(Math.max(...spots.map((s) => s.wet!.end)))} น.` : blind ? `ไม่มีข้อมูลลม ซึ่งอาจทำให้น้ำสูงขึ้นอีก ${Math.round(WIND_MAX * 100)} ซม.` : risk === 'watch' ? `สูงสุดราว ${about(soon.t)} น. อาจมีน้ำตื้น ๆ ตรง${firstIn(withMain(places))}` : `น้ำสูงสุด ${metres(soon.level)} เมตร`,
+    title: spots.length ? (dip.start <= now ? LOW_ONLY : `${relDay(dip.start, now)} น้ำจะท่วมเฉพาะจุดต่ำ`) : blind ? 'ยังบอกไม่ได้ว่าน้ำจะถึงไหม' : risk === 'ok' ? '7 วันนี้น้ำไม่ถึงโรงเรียน' : `${relDay(soon.t, now)} ${wordOf(soon.level, limit, first)}`,
     steps: [
       { t: soon.t, text: 'น้ำขึ้นสูงสุด', short: 'สูงสุด', note: `ระดับ ${metres(soon.level)} เมตร` },
       { t: low.t, text: 'น้ำลงต่ำสุด', short: 'ต่ำสุด' },
@@ -153,7 +162,7 @@ export const windCould = (x: Extreme, { wind, limit, lag }: Pick<View, 'wind' | 
 
 /** ควรยกของสูงกี่ ซม. ในน้ำรอบนี้: จุดที่ลึกที่สุด เผื่อค่าคลาดเคลื่อน ฝน และคลื่น blind = ไม่มีข้อมูลลม ต้องเผื่อลมด้วย */
 export function liftCm(flood: Span | null, spots: ReturnType<typeof placeFloods>, { limit }: Pick<View, 'limit'>, blind = false) {
-  const deepest = Math.max(0, flood ? depthCm(flood, limit) : 0, ...spots.map((s) => s.wet?.cm ?? 0))
+  const deepest = Math.max(0, flood ? depthCm(flood, limit) : 0, ...spots.map((s) => (s.yard ? 0 : s.wet?.cm ?? 0)))
   return Math.max(50, Math.ceil((deepest + LATER_CM + (blind ? WIND_MAX * 100 : 0) + 25) / 10) * 10)
 }
 
@@ -164,10 +173,14 @@ export function versus(peak: number, brief = false) {
   return `${d > 0 ? 'สูงกว่า' : 'ต่ำกว่า'}${brief ? '' : `วันที่ ${EVENT.name} อยู่`} ${Math.abs(d)} ซม.`
 }
 
-/** ค่าที่แชร์ไปกับลิงก์ เช่น #l=2.850&lag=30&p=สนาม~10 (รุ่นก่อนใช้ t ซึ่งนับจากจุดหลักเดิม) */
+/** ยังเป็นจุดตั้งต้นครบ ไม่มีใครแก้ */
+const isPreset = (places: Place[]) => places.length === PRESET.places.length && places.every((p) => PRESET.places.some((q) => q.name === p.name && q.up === p.up && q.rim === p.rim))
+
+/** ค่าที่แชร์ไปกับลิงก์ เช่น #l=2.850&lag=30&p=สนาม~10 (p=* คือจุดตั้งต้น รุ่นก่อนใช้ t ซึ่งนับจากจุดหลักเดิม) */
 export function toHash({ limit, lag, places }: Pick<View, 'limit' | 'lag' | 'places'>) {
   const q = new URLSearchParams({ l: limit.toFixed(3), lag: String(lag) })
-  if (places.length) q.set('p', places.map((p) => [p.name, p.up, ...(p.rim ? [p.rim] : [])].join('~')).join('|'))
+  if (isPreset(places)) q.set('p', '*')
+  else if (places.length) q.set('p', places.map((p) => [p.name, p.up, ...(p.rim ? [p.rim] : [])].join('~')).join('|'))
   return `#${q}`
 }
 
@@ -179,18 +192,23 @@ export function fromHash(hash: string): Pick<View, 'limit' | 'lag' | 'places'> |
   const lag = minutes >= 0 && minutes <= 360 ? minutes : 0
   if (!raw || !(Math.abs(limit) < 5)) return null
   if (!q.has('l')) return { limit: Math.round(limit * 1000 - OLD_MAIN.up * 10) / 1000, lag, places: PRESET.places }
+  if (q.get('p') === '*') return { limit, lag, places: PRESET.places }
   const places = (q.get('p') ?? '').split('|').map((s) => {
     const [raw, up, rim] = s.split('~')
     const name = raw.trim().slice(0, 20)
     const own = PRESET.places.find((p) => p.name === name)
-    return { name, up: up ? Number(up) : NaN, ...(Number(rim) > 0 && Number(rim) <= MAX_UP ? { rim: Number(rim) } : {}), ...(own?.keep ? { keep: own.keep } : {}), ...(own?.door ? { door: own.door } : {}), ...(own?.pic ? { pic: true } : {}) }
+    return { name, up: up ? Number(up) : NaN, ...(Number(rim) > 0 && Number(rim) <= MAX_UP ? { rim: Number(rim) } : {}), ...(own?.keep ? { keep: own.keep } : {}), ...(own?.door ? { door: own.door } : {}), ...(own?.yard ? { yard: true } : {}), ...(own?.pic ? { pic: true } : {}) }
   })
   const good = places.filter((p, i) => p.name && Math.abs(p.up) <= MAX_UP && places.findIndex((q) => q.name === p.name) === i)
   return { limit, lag, places: renewed(good.slice(0, MAX_PLACES)) }
 }
 
-/** จุดตั้งต้นที่เก็บไว้ในเครื่องหรือในลิงก์ก่อนแก้ความสูงตามกล้อง 14:47 น. ใช้ค่าใหม่แทน จุดที่คนตั้งเองไม่แตะ */
-export const renewed = (places: Place[]) => sortPlaces(places.map((p) => (WAS_UP[p.name] === p.up ? PRESET.places.find((q) => q.name === p.name)! : p)))
+/** จุดตั้งต้นที่เก็บไว้ในเครื่องหรือในลิงก์ก่อนแก้ตามกล้อง 14:47 และ 15:26 น. ใช้ความสูงใหม่และเติมจุดที่ครูบอกเพิ่ม จุดที่คนตั้งเองไม่แตะ */
+export function renewed(places: Place[]) {
+  const now = places.map((p) => (WAS_UP[p.name] === p.up ? PRESET.places.find((q) => q.name === p.name)! : p))
+  const old = now.some((p) => p.name in WAS_UP) && !now.some((p) => ADDED.includes(p.name))
+  return sortPlaces(old ? [...PRESET.places.filter((p) => ADDED.includes(p.name)), ...now].slice(0, MAX_PLACES) : now)
+}
 
 /** บันทึกรุ่นก่อนนับความลึกจากลานอาคาร 4 */
 export const fromOldEntry = (e: Entry): Entry =>
@@ -223,7 +241,7 @@ function curve(v: View, today: number) {
 export function compute(v: View) {
   const today = startOfDay(v.now)
   const { pts, turns } = curve(v, today)
-  const floods = spansAbove(pts, v.limit)
+  const floods = floodSpans(pts, v)
   const a = answer(v, pts, turns, floods)
   // น้ำยังท่วมอยู่ คนก็ต้องรู้รอบถัดไปด้วย
   const later = a.flood && a.flood.start <= v.now ? floods.find((s) => s.start > v.now && s.start < v.now + 7 * DAY) : undefined

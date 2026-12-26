@@ -6,12 +6,13 @@ const NEAR = 0.1
 
 export type Risk = 'flood' | 'watch' | 'ok'
 
-export function riskOf(level: number, limit: number): Risk {
-  return level > limit ? 'flood' : level > limit - NEAR ? 'watch' : 'ok'
+/** first = น้ำสูงเท่านี้จุดที่ต่ำที่สุดจึงเริ่มมีน้ำ ต่ำกว่า limit ได้ */
+export function riskOf(level: number, limit: number, first = limit): Risk {
+  return level > limit ? 'flood' : level > first - NEAR ? 'watch' : 'ok'
 }
 
-export function wordOf(level: number, limit: number) {
-  return { flood: 'น้ำเข้าโรงเรียน', watch: 'น้ำเกือบถึง', ok: 'น้ำไม่ถึง' }[riskOf(level, limit)]
+export function wordOf(level: number, limit: number, first = limit) {
+  return { flood: 'น้ำเข้าโรงเรียน', watch: level > first ? 'ท่วมเฉพาะจุดต่ำ' : 'น้ำเกือบถึง', ok: 'น้ำไม่ถึง' }[riskOf(level, limit, first)]
 }
 
 /** ระดับทะเลที่ต่ำกว่านี้เกิดขึ้นบ่อยมาก ถ้าน้ำเข้าตอนนั้น น่าจะเป็นน้ำฝนหรือใส่เวลาผิด */

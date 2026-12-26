@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, levelAt, MIN, monthStart, seaDuring, seaTime, series, spansAbove, startOfDay, surgeLevel } from '../app/src/engine.ts'
-import { cmText, compute, deepAt, doorText, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, renewed, schoolSeries, summary, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
+import { cmText, compute, deepAt, doorText, floodSpans, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, renewed, schoolSeries, summary, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
 import { atSchool, GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
 import { parseHeader } from '../app/src/noaa.ts'
-import { EVENT, EVENT_PLACES, MAIN, OLD_MAIN, PRESET, WAS_UP } from '../app/src/school.ts'
+import { ADDED, EVENT, EVENT_PLACES, MAIN, OLD_MAIN, PRESET, WAS_UP } from '../app/src/school.ts'
+import { depthCm } from '../app/src/status.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
 const OFFICIAL: [string, number][] = [
@@ -95,6 +96,8 @@ test('ลิงก์แชร์: ส่งไปแล้วอ่านกล
   // ทุกจุดตั้งต้นต้องอยู่ครบในลิงก์ โดยเฉพาะจุดต่ำที่น้ำลึกที่สุด
   const all = { limit: 3.2, lag: PRESET.lag, places: PRESET.places }
   assert.deepEqual(fromHash(toHash(all)), all)
+  const moved = { ...all, places: PRESET.places.map((p) => ({ ...p, up: p.up - 1 })) }
+  assert.deepEqual(fromHash(toHash(moved)), moved)
   // ลิงก์รุ่นก่อนนับจากลานอาคาร 4 ซึ่งสูงกว่าหน้าอาคาร 2
   assert.deepEqual(fromHash('#t=3.24&lag=70&p=ก~5'), { limit: (324 - OLD_MAIN.up) / 100, lag: 70, places: PRESET.places })
   assert.equal(fromHash('#t=abc'), null)
@@ -187,18 +190,21 @@ test('ค่าตั้งต้นตรงกับที่ครูบอ�
   const noon = fromInput('2026-12-26T12:00')
   const pts = [-0.5, 0, -0.5].map((d, i) => ({ t: noon + i * 5 * HOUR, level: EVENT.peak + d }))
   const all = withMain(PRESET.places)
-  const spots = placeFloods(pts, { limit: PRESET.limit, places: all }, spansAbove(pts, PRESET.limit)[0])
-  const order = ['หน้าอาคาร 2', 'หน้าสหกรณ์', 'ทางเดินอาคาร 5', 'ใต้อาคาร 8', 'ลานอาคาร 4']
+  const spots = placeFloods(pts, { limit: PRESET.limit, places: all }, floodSpans(pts, PRESET)[0])
+  const order = ['ที่ล้างจาน', 'หน้าห้องน้ำ', 'ทางเชื่อมโรงอาหาร', 'หน้าอาคาร 2', 'หน้าสหกรณ์', 'ทางเดินอาคาร 5', 'ใต้อาคาร 8', 'ลานอาคาร 4']
   const wet = spots.filter((s) => s.wet)
-  assert.deepEqual([...wet].sort((a, b) => a.wet!.start - b.wet!.start).map((s) => s.name).slice(0, 5), order)
+  assert.deepEqual([...wet].sort((a, b) => a.wet!.start - b.wet!.start).map((s) => s.name).slice(0, order.length), order)
+  // หน้าห้องน้ำท่วมเท่ากับที่ล้างจาน ทางเชื่อมขึ้นหลังจากนั้น
+  assert.deepEqual(wet[1].wet, wet[0].wet)
+  assert.ok(wet[2].wet!.start > wet[0].wet!.start)
   // ทุกหน้าจอต้องเรียงตามนี้
-  assert.deepEqual(all.map((p) => p.name).slice(0, 5), order)
+  assert.deepEqual(all.map((p) => p.name).slice(0, order.length), order)
   assert.deepEqual(EVENT_PLACES.map((p) => p.name).filter((n) => order.includes(n)), order)
   // น้ำวันนั้นไม่เข้าอาคาร 2 และห้องสหกรณ์ แต่เข้าห้องอาคาร 5 ลึกราว 20 ซม. ส่วนถนนข้างป่าโกงกางแห้ง
   const cm = (name: string) => spots.find((s) => s.name === name)!.wet?.cm ?? 0
   assert.deepEqual(['หน้าอาคาร 2', 'หน้าสหกรณ์', 'ทางเดินอาคาร 5'].map((n) => cm(n) >= all.find((p) => p.name === n)!.door!), [false, false, true])
   assert.deepEqual([cm('ทางเดินอาคาร 5'), cm('ถนนข้างป่าโกงกาง')], [20, 0])
-  assert.ok(PRESET.places.length <= MAX_PLACES && PRESET.places.filter((p) => p.pic).length <= 4)
+  assert.ok(PRESET.places.length <= MAX_PLACES && PRESET.places.filter((p) => p.pic).length <= 5)
 })
 
 /** ผลของลมจาก NOAA วันที่ 26 ธ.ค. 2569 (เมตร) */
@@ -220,7 +226,10 @@ test('วันที่ 26 ธ.ค. 2569: เวลาและความล�
   assert.ok(fell > 17 && fell < 24, `ลด ${fell.toFixed(1)}`)
   // กล้อง 14:47 น. พื้นดินหน้าอาคาร 2 ยังมีน้ำตื้น ๆ จุดอื่นน้ำข้างนอกพ้นพื้นหรือต่ำกว่าสันแล้ว
   assert.ok(depth('14:47') > -4 && depth('14:47') < 6)
-  assert.ok(all.slice(1).every((p) => depth('14:47') < gate(p)))
+  assert.ok(all.filter((p) => p.up > 0).every((p) => depth('14:47') < gate(p)))
+  // กล้อง 15:25 น. พื้นที่ล้างจานเพิ่งพ้นน้ำ ครูบอกว่าต่ำเกือบถึงระดับน้ำ
+  const bare = gate(all[0]) - depth('15:25')
+  assert.ok(bare > 0 && bare < 8, `พ้นน้ำ ${bare.toFixed(1)}`)
   // จุดที่น้ำขังตามกล้อง
   assert.deepEqual(all.filter(held).map((p) => p.name), ['ทางเดินอาคาร 5', 'ใต้อาคาร 8'])
 })
@@ -256,9 +265,14 @@ test('เครื่องวัดจริง: ค่าขาลงแปล
 })
 
 test('ความสูงพื้นชุดก่อนที่เก็บไว้ในเครื่องหรือในลิงก์ เปลี่ยนเป็นชุดใหม่ จุดที่คนตั้งเองไม่แตะ', () => {
-  const was = PRESET.places.map((p) => ({ name: p.name, up: WAS_UP[p.name] }))
+  // ชุดก่อนไม่มีที่ล้างจาน หน้าห้องน้ำ และทางเชื่อม ต้องเติมให้ครบ
+  const was = PRESET.places.filter((p) => p.name in WAS_UP).map((p) => ({ name: p.name, up: WAS_UP[p.name] }))
+  assert.equal(was.length + ADDED.length, PRESET.places.length)
   assert.deepEqual(renewed(was), PRESET.places)
-  assert.deepEqual(renewed([{ name: 'โรงอาหาร', up: 3 }, { name: 'โรงจอดรถ', up: 9 }]), [{ name: 'โรงอาหาร', up: 3 }, { name: 'โรงจอดรถ', up: 9 }])
+  const own = [{ name: 'โรงอาหาร', up: 3 }, { name: 'โรงจอดรถ', up: 9 }]
+  assert.deepEqual(renewed(own), [...PRESET.places.slice(0, ADDED.length), ...own])
+  // รายการที่คนตั้งเองทั้งหมด หรือลบบางจุดออกจากชุดใหม่แล้ว ไม่เติมกลับ
+  for (const list of [own.slice(0, 1), PRESET.places.slice(1), []]) assert.deepEqual(renewed(list), list)
 })
 
 test('ระดับน้ำนาทีใดก็ตรงกับเส้นกราฟ ทุกหน้าจึงบอกเลขเดียวกัน', () => {
@@ -317,9 +331,31 @@ test('น้ำเกือบถึง: บอกเวลาและจุด
   const calm = { cycle: now, points: [{ t: now - 2 * DAY, level: 0 }, { t: now + 8 * DAY, level: 0 }] }
   const v = { now, rain: null, gauge: null, lag: PRESET.lag, places: PRESET.places, rough: true, wind: calm }
   const top = Math.max(...compute({ ...v, limit: 9 }).turns.filter((x) => x.high && startOfDay(x.t) === startOfDay(now)).map((x) => x.level))
-  const day = compute({ ...v, limit: top + 0.02 })
-  assert.deepEqual([day.risk, day.title, day.flood], ['watch', 'วันนี้ น้ำเกือบถึง', null])
-  assert.match(day.detail, /^สูงสุดราว 14:\d\d น\. อาจมีน้ำตื้น ๆ ที่หน้าอาคาร 2$/)
+  // ต่ำกว่าพื้นที่ล้างจาน 2 ซม.
+  const near = compute({ ...v, limit: top + 0.02 - PRESET.places[0].up / 100 })
+  assert.deepEqual([near.risk, near.title, near.flood], ['watch', 'วันนี้ น้ำเกือบถึง', null])
+  assert.match(near.detail, /^สูงสุดราว 14:\d\d น\. อาจมีน้ำตื้น ๆ ตรงที่ล้างจานและหน้าห้องน้ำ$/)
+  // ต่ำกว่าพื้นหน้าอาคาร 2 แค่ 2 ซม. จุดที่ต่ำกว่ามีน้ำแล้ว
+  const low = compute({ ...v, limit: top + 0.02 })
+  assert.deepEqual([low.risk, low.title, low.flood], ['watch', 'วันนี้ น้ำจะท่วมเฉพาะจุดต่ำ', null])
+  assert.match(low.detail, /^ที่ล้างจาน, หน้าห้องน้ำ, ทางเชื่อมโรงอาหาร ราว /)
+  // ไม่มีจุดต่ำ คิดจากหน้าอาคาร 2 เหมือนเดิม
+  assert.match(compute({ ...v, places: [], limit: top + 0.02 }).detail, /ตรงหน้าอาคาร 2$/)
+})
+
+test('น้ำเริ่มเข้าและลดหมด นับจากจุดแรกที่มีน้ำ ไม่ใช่แค่หน้าอาคาร 2', () => {
+  const now = fromInput('2026-12-27T08:00')
+  const wind = { cycle: now, points: [{ t: now - 2 * DAY, level: 0.25 }, { t: now + 8 * DAY, level: 0.25 }] }
+  const v = { now, wind, rain: null, gauge: null, ...PRESET }
+  const { flood, steps, spots, title } = compute(v)
+  const [first, main] = [spots[0], spots.find((s) => s.name === MAIN)!]
+  assert.equal(title, 'วันนี้ น้ำจะเข้าโรงเรียน')
+  assert.deepEqual([steps[0].t, steps[0].note, steps.at(-1)!.t], [first.wet!.start, 'ที่ล้างจานและหน้าห้องน้ำ', first.wet!.end])
+  assert.ok(main.wet!.start > flood!.start && main.wet!.end < flood!.end)
+  // ความลึกยังนับที่หน้าอาคาร 2
+  assert.equal(main.wet!.cm, depthCm(flood!, PRESET.limit))
+  // ที่โล่งลึกกว่า แต่ไม่มีของในห้องให้ยก
+  assert.equal(liftCm(flood, spots, v), liftCm(flood, spots.filter((s) => !s.yard), v))
 })
 
 test('วันที่ยังไม่มีพยากรณ์ลม: เตือนถ้าลมอาจดันน้ำขึ้นมาถึง', () => {

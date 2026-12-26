@@ -3,7 +3,7 @@ import { cmText, deepAt, doorText, gate, heldText, isLater, NO_WIND, type Place,
 import { MAIN, MAIN_PATH } from './school.ts'
 
 /** เต็มแถบ = กี่ ซม. */
-const FULL = 40
+const FULL = 60
 const pct = (cm: number) => `${Math.min(100, (cm / FULL) * 100)}%`
 
 type Props = {
@@ -26,7 +26,7 @@ type Props = {
 export default function Levels({ now, pts, limit, places, rough, depth, later, left, blind }: Props) {
   return (
     <>
-      <p>เรียงตามลำดับที่น้ำเข้า ข้อ 1 ท่วมก่อน {MAIN} นับจากพื้นดิน ทางเดินกระเบื้องสูงกว่านั้นราว {MAIN_PATH} ซม.</p>
+      <p>เรียงตามลำดับที่น้ำเข้า ข้อ 1 ท่วมก่อน {MAIN} นับจากพื้นดิน ลานสีแดงหน้าห้องสูงกว่านั้นราว {MAIN_PATH} ซม.</p>
       <ol className="levels">
         {withMain(places).map((p, i) => {
           const cm = deepAt(p, depth)

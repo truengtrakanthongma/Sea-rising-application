@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, relDay, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
-import { cmText, compute, gate, held, isLater, lasting, POOLED, roundText, versus, type View, withMain } from './forecast.ts'
+import { cmText, compute, deepAt, firstLevel, gate, held, isLater, lasting, POOLED, roundText, versus, type View, withMain } from './forecast.ts'
 import { atSchool, GAUGE, heading, reading } from './gauge.ts'
 import Levels from './Levels.tsx'
 import { useNow } from './live.ts'
@@ -47,6 +47,9 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
     if (held(p) && within(DAY)) left[p.name] = POOLED
     else if (within(6 * HOUR)) left[p.name] = 'น้ำลดแล้ว'
   }
+  /** จุดที่พื้นต่ำกว่าจุดหลักและมีน้ำอยู่ ลึกสุด */
+  const low = places.filter((p) => p.up < 0 && deepAt(p, depth)).sort((a, b) => a.up - b.up)[0]
+  const reached = depth > gate(withMain(places)[0]) - 1
   const hour = hourOf(t)
   const real = useMemo(() => (gauge ? atSchool(gauge.points, wind, lag) : []), [gauge, wind, lag])
   const seen = gauge && reading(gauge, wind)
@@ -61,6 +64,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
     setPicked(to)
   }
 
+  const first = firstLevel(v)
   const days = Array.from({ length: 7 }, (_, n) => {
     const d = today + n * DAY
     return { d, top: highest(turns.filter((x) => x.t >= d && x.t < d + DAY)), flood: floods.find((s) => s.peakT >= d && s.peakT < d + DAY) }
@@ -80,8 +84,8 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
         <div className="readout">
           <p>{picked === null ? <Ticker /> : `${relDay(t, now)} ${clock(t)} น.`}</p>
           <div aria-live="polite">
-          {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{left[MAIN] ?? 'น้ำยังไม่เข้า'}</p>}
-          <p>{depth > 0.5 ? `ลึกที่${MAIN} จุดแรกที่น้ำเข้า` : `ต่ำกว่าพื้น${MAIN} อยู่ ${Math.max(1, Math.round(-depth))} ซม.`}</p>
+          {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{low ? 'ท่วมแค่จุดต่ำ' : left[MAIN] ?? (reached ? 'น้ำเริ่มเข้า' : 'น้ำยังไม่เข้า')}</p>}
+          <p>{depth > 0.5 ? `ลึกที่${MAIN}${low ? ` (${low.name}ลึกกว่านี้ ${-low.up} ซม.)` : ''}` : low ? `${low.name}ลึก ${cmText(deepAt(low, depth), rough, isLater(t, now))} ซม. ${MAIN} แห้ง` : `ต่ำกว่าพื้น${MAIN} อยู่ ${Math.max(1, Math.round(-depth))} ซม.`}</p>
           {turn && <p className="until">{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำ${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม. `}จนถึง {clock(turn.t)} น.</p>}
           {picked === null && seen && now - seen.last.t < 2 * HOUR && <p className="until">เครื่องวัด{GAUGE.name} {clock(seen.last.t)} น. {heading(seen.speed)}</p>}
           </div>
@@ -145,10 +149,10 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
         <h2>7 วันข้างหน้า</h2>
         <ul className="week">
           {days.map(({ d, top, flood }) => {
-            const r = top ? riskOf(top.level, limit) : 'ok'
+            const r = top ? riskOf(top.level, limit, first) : 'ok'
             const cm = flood ? Math.max(1, Math.round((flood.peak - limit) * 100)) : 0
             return (
-              <li key={d} className={r} aria-label={`${relDay(d, now)} ${top ? `${wordOf(top.level, limit)} สูงสุด ${clock(top.t)} น.` : 'น้ำนิ่ง'}${cm ? ` ลึก ${cm} เซนติเมตร` : ''}`}>
+              <li key={d} className={r} aria-label={`${relDay(d, now)} ${top ? `${wordOf(top.level, limit, first)} สูงสุด ${clock(top.t)} น.` : 'น้ำนิ่ง'}${cm ? ` ลึก ${cm} เซนติเมตร` : ''}`}>
                 <em>{cm || ''}</em>
                 <div className="tank">
                   {top && <i style={{ height: `${pct(top.level)}%` }} />}
@@ -160,7 +164,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
             )
           })}
         </ul>
-        <p className="fine">เส้นประคือพื้น{MAIN} จุดแรกที่น้ำเข้า แท่งแดงคือวันที่น้ำเข้า ตัวเลขคือความลึกราวกี่ ซม. เวลาด้านล่างคือตอนน้ำที่โรงเรียนสูงสุด วันสีเหลืองคือน้ำเกือบถึง อาจมีน้ำตื้น ๆ</p>
+        <p className="fine">เส้นประคือพื้น{MAIN} แท่งแดงคือวันที่น้ำเข้า ตัวเลขคือความลึกราวกี่ ซม. เวลาด้านล่างคือตอนน้ำที่โรงเรียนสูงสุด วันสีเหลืองคือน้ำเกือบถึง อาจมีน้ำที่จุดต่ำอย่าง{withMain(places)[0].name}</p>
       </section>
 
       <section className="about">

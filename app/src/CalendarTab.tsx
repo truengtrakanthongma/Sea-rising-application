@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { about, clock, DAY, dayFull, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, spansAbove, startOfDay, thaiDate, thaiDow } from './engine.ts'
-import { gate, LOW_ONLY, lowFloods, placeFloods, schoolSeries, versus, type View, windCould, WIND_MAX, withMain } from './forecast.ts'
+import { about, clock, DAY, dayFull, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, startOfDay, thaiDate, thaiDow } from './engine.ts'
+import { firstLevel, floodSpans, LOW_ONLY, lowFloods, placeFloods, schoolSeries, versus, type View, windCould, WIND_MAX, withMain } from './forecast.ts'
 import Scene, { Sky } from './Scene.tsx'
 import { EVENT } from './school.ts'
 import Spots from './Spots.tsx'
@@ -17,9 +17,8 @@ export default function CalendarTab(v: View) {
   const days = useMemo(() => {
     const pts = schoolSeries({ wind, rain, gauge, lag }, start - DAY, end + DAY)
     const turns = extremes(pts)
-    const floods = spansAbove(pts, limit)
-    /** น้ำสูงเท่านี้จุดที่ต่ำที่สุดจึงเริ่มมีน้ำ */
-    const lowest = limit + Math.min(0, ...places.map(gate)) / 100
+    const floods = floodSpans(pts, { limit, places })
+    const lowest = firstLevel({ limit, places })
     return Array.from({ length: Math.round((end - start) / DAY) }, (_, i) => {
       const d = start + i * DAY
       const of = turns.filter((x) => x.t >= d && x.t < d + DAY)
@@ -27,11 +26,11 @@ export default function CalendarTab(v: View) {
       const top = highest(of)
       const spots = flood ? placeFloods(pts, { limit, places: withMain(places) }, flood) : top && top.level > lowest ? lowFloods(pts, { limit, places }, d) : []
       const vague = top !== null && top.t > today && windCould(top, { wind, limit, lag })
-      const risk = top ? riskOf(top.level, limit) : 'ok'
+      const risk = top ? riskOf(top.level, limit, lowest) : 'ok'
       return {
         d, turns: of, flood, spots, vague,
         risk: risk === 'ok' && (spots.length || vague) ? 'watch' : risk,
-        word: !top ? 'น้ำนิ่ง ขึ้นลงน้อยมาก' : vague ? 'อาจถึงโรงเรียนถ้าลมแรง' : spots.length && !flood ? LOW_ONLY : wordOf(top.level, limit),
+        word: !top ? 'น้ำนิ่ง ขึ้นลงน้อยมาก' : vague ? 'อาจถึงโรงเรียนถ้าลมแรง' : spots.length && !flood ? LOW_ONLY : wordOf(top.level, limit, lowest),
       }
     })
   }, [start, end, today, wind, rain, gauge, limit, lag, places])

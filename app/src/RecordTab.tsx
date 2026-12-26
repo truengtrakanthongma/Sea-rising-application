@@ -75,7 +75,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
             <div className="ideas">
               {spots.map((p) => <button type="button" key={p.name} aria-pressed={where === p.name} onClick={() => setWhere(p.name)}>{p.name}</button>)}
             </div>
-            {where === MAIN && <p>วัดจากพื้นดินหน้าอาคาร ไม่ใช่จากทางเดินกระเบื้อง</p>}
+            {where === MAIN && <p>วัดจากพื้นดินหน้าอาคาร ไม่ใช่จากลานสีแดงหน้าห้อง</p>}
           </fieldset>
           <fieldset>
             <legend>น้ำสูงแค่ไหน</legend>
