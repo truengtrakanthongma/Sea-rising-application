@@ -74,7 +74,10 @@ header.over button { background: rgba(3, 32, 46, .38); }
 .scene ul { position: absolute; left: 0; right: 0; bottom: 12px; display: grid; color: #fff; text-align: center; font-size: 15px; line-height: 1.35; }
 .stage .scene ul { bottom: 38px; }
 .scene li { padding: 0 2px; }
+.scene .many { font-size: 13px; }
+.scene .many li { padding: 0 1px; }
 .scene li b { display: block; font-size: 20px; line-height: 1.3; }
+.scene .many b { font-size: 16px; line-height: 1.45; }
 .glide { transition: transform 1.1s cubic-bezier(.25, .1, .2, 1); }
 .orb { transition: transform 1.1s cubic-bezier(.25, .1, .2, 1); }
 .sun { fill: #fff3cf; }
@@ -208,6 +211,7 @@ dl.tall > div { grid-template-columns: 1fr; gap: 0; }
 .tall dt { font-weight: 600; }
 .tall dt small { font-weight: 400; }
 .tall dd { max-width: none; text-align: left; font-weight: 400; }
+.tall dd small { display: block; color: var(--soft); line-height: 1.4; }
 dl + h3, .story + h3 { margin-top: 26px; }
 article { margin-top: 18px; }
 article + article { margin-top: 34px; }

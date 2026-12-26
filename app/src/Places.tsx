@@ -17,7 +17,7 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
     const n = name.trim()
     if (!n) return setError('เลือกหรือพิมพ์ชื่อจุดก่อน')
     if (places.some((p) => p.name === n)) return setError('มีจุดนี้แล้ว')
-    if (!up) return setError(`ใส่ก่อนว่าน้ำ${low ? 'ลึก' : 'ตื้น'}กว่าลานกี่เซนติเมตร`)
+    if (!up) return setError(`ใส่ก่อนว่าน้ำ${low ? 'ลึก' : 'ตื้น'}กว่า${MAIN}กี่เซนติเมตร`)
     if (Number(up) > MAX_UP) return setError(`ใส่ได้ไม่เกิน ${MAX_UP} ซม.`)
     setPlaces(sortPlaces([...places, { name: n, up: low ? 0 - Number(up) : Number(up) }]))
     setName('')
@@ -33,7 +33,7 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
       <ul className="log">
         {places.map((p) => (
           <li key={p.name}>
-            <span><b>{p.name}</b> น้ำ{p.up < 0 ? 'ลึก' : 'ตื้น'}กว่าลาน {Math.abs(p.up)} ซม.{p.rim ? ` มีขอบปูนสูง ${p.rim} ซม.` : ''}</span>
+            <span><b>{p.name}</b> น้ำ{p.up < 0 ? 'ลึก' : 'ตื้น'}กว่า{MAIN} อยู่ {Math.abs(p.up)} ซม.{p.rim ? ` มีสันกั้นสูง ${p.rim} ซม.` : ''}</span>
             <button type="button" onClick={() => setPlaces(places.filter((x) => x !== p))} aria-label={`ลบ ${p.name}`}>ลบ</button>
           </li>
         ))}
@@ -60,8 +60,8 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
             </fieldset>
             <fieldset>
               <legend>{low ? 'ลึก' : 'ตื้น'}กว่ากี่ ซม.</legend>
-              <p>วัดสองจุดเวลาใกล้กันแล้วลบกัน เช่น ลาน 25 จุดนี้ {low ? 35 : 5} ให้ใส่ {low ? 10 : 20}</p>
-              <input id="up" inputMode="numeric" value={up} onChange={(e) => setUp(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="เช่น 20" aria-label={`น้ำ${low ? 'ลึก' : 'ตื้น'}กว่าลานกี่เซนติเมตร`} />
+              <p>วัดสองจุดเวลาใกล้กันแล้วลบกัน เช่น {MAIN} ลึก 25 จุดนี้ {low ? 35 : 5} ให้ใส่ {low ? 10 : 20}</p>
+              <input id="up" inputMode="numeric" value={up} onChange={(e) => setUp(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="เช่น 20" aria-label={`น้ำ${low ? 'ลึก' : 'ตื้น'}กว่า${MAIN}กี่เซนติเมตร`} />
             </fieldset>
             {error && <p className="error" role="alert">{error}</p>}
             <button type="submit" className="main">เพิ่มจุดนี้</button>

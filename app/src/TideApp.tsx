@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import CalendarTab from './CalendarTab.tsx'
-import { calibrate, DAY, type Entry, HOUR, MIN, type Surge } from './engine.ts'
-import { fromHash, type Place, summary, toHash } from './forecast.ts'
+import { calibrate, DAY, type Entry, HOUR, MIN, type Surge, surgeLevel } from './engine.ts'
+import { fromHash, fromOldEntry, type Place, summary, toHash, withOldPlaces } from './forecast.ts'
 import { fetchGauge, type Gauge } from './gauge.ts'
 import { useFeed, useNow, useUpdate } from './live.ts'
 import { fetchSurge, isFresh } from './noaa.ts'
@@ -27,14 +27,18 @@ export default function TideApp() {
   const now = useNow(10_000)
   const [tab, setTab] = useState<TabId>('today')
   useUpdate(tab === 'record')
-  const [entries, setEntries] = useLocalStorage<Entry[]>('tide-log', [])
+  const [log, setEntries] = useLocalStorage<Entry[]>('tide-log', [])
+  const entries = useMemo(() => log.map(fromOldEntry), [log])
   // tide-lag รุ่นแรกเก็บ 0 ไว้แม้ไม่มีใครตั้ง จึงนับว่าตั้งจริงเฉพาะค่าที่มากกว่า 0
   const [oldLag] = useLocalStorage('tide-lag', 0)
   const [ownLag, setLag] = useLocalStorage<number | null>('tide-lag-set', null)
   const lag = ownLag ?? (oldLag || PRESET.lag)
-  const [shared, setShared] = useLocalStorage<number | null>('tide-shared', null)
-  const [ownPlaces, setPlaces] = useLocalStorage<Place[]>('tide-places', [])
-  const [sharedPlaces, setSharedPlaces] = useLocalStorage<Place[]>('tide-shared-places', [])
+  const [shared, setShared] = useLocalStorage<number | null>('tide-shared-2', null)
+  // เลข 2 = นับจากหน้าอาคาร 2 รุ่นก่อนนับจากลานอาคาร 4
+  const [ownPlaces, setPlaces] = useLocalStorage<Place[]>('tide-places-2', [])
+  const [sharedPlaces, setSharedPlaces] = useLocalStorage<Place[]>('tide-shared-places-2', [])
+  const [oldPlaces] = useLocalStorage<Place[]>('tide-places', [])
+  const preset = useMemo(() => withOldPlaces(oldPlaces), [oldPlaces])
   const [surge, windState] = useFeed<Surge>('tide-surge', () => fetchSurge(Date.now()), (x) => isFresh(x, Date.now()), now)
   // แบบจำลองฝนอัปเดตเร็วสุดทุกชั่วโมง
   const [rain, rainState] = useFeed<Rain>('tide-rain', () => fetchRain(Date.now()), (x) => Date.now() - x.got < HOUR / 2, now)
@@ -69,12 +73,18 @@ export default function TideApp() {
   const wind = [surge, saved.wind].filter((x) => x !== null).filter((x) => x.points[x.points.length - 1].t > now).sort((a, b) => b.cycle - a.cycle)[0] ?? null
   const wet = [rain, saved.rain].filter((x) => x !== null).filter((x) => now - x.got < DAY).sort((a, b) => b.got - a.got)[0] ?? null
   const real = gauge && now - gauge.points[gauge.points.length - 1].t < DAY ? gauge : null
+  // บันทึกไว้ตอนที่ยังไม่มีข้อมูลลม เติมให้เมื่อมีแล้ว ไม่อย่างนั้นความลึกคลาดไปเท่าผลของลม
+  useEffect(() => {
+    const full = entries.map((e) => (e.wind === null ? { ...e, wind: surgeLevel(e.t - lag * MIN, wind) } : e))
+    if (full.some((e, i) => e.wind !== entries[i].wind)) setEntries(full)
+  }, [entries, lag, wind, setEntries])
+
   const waiting = (windState === 'loading' && !wind) || (rainState === 'loading' && !wet)
   const missing = [windState === 'error' && !wind && 'ลม', rainState === 'error' && !wet && 'ฝน'].filter(Boolean).join('และ')
   const known = useMemo(() => calibrate(entries, lag)?.level ?? shared, [entries, lag, shared])
   const limit = known ?? PRESET.limit
   // จุดที่มากับลิงก์อาจว่างเปล่าโดยตั้งใจ ค่าตั้งต้นใช้เมื่อยังไม่มีใครตั้งเลย
-  const places = ownPlaces.length ? ownPlaces : sharedPlaces.length || (shared !== null && !entries.length) ? sharedPlaces : PRESET.places
+  const places = ownPlaces.length ? ownPlaces : sharedPlaces.length || (shared !== null && !entries.length) ? sharedPlaces : preset
   const view = { now, wind, rain: wet, gauge: real, limit, lag, places, rough: known === null && PRESET.rough }
 
   function go(id: TabId) {

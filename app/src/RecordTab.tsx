@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
-import { calibrate, clock, dayShort, type Entry, fromInput, MIN, seaDuring } from './engine.ts'
-import { gate, peakLag, type View } from './forecast.ts'
+import { calibrate, clock, dayShort, type Entry, fromInput, MIN, seaDuring, surgeLevel } from './engine.ts'
+import { gate, peakLag, type View, withMain } from './forecast.ts'
 import { gaugeFix } from './gauge.ts'
 import { fetchPastSurge } from './noaa.ts'
 import Places from './Places.tsx'
@@ -20,10 +20,11 @@ type Props = View & {
   toast: (s: string) => void
 }
 
+const current = () => Date.now()
 const sorted = (e: Entry[]) => [...e].sort((a, b) => b.t - a.t)
 
 export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag, setLag, places, setPlaces, fromShare, onDone, toast }: Props) {
-  const spots = [{ name: MAIN, up: 0 }, ...places]
+  const spots = withMain(places)
   const [where, setWhere] = useState(MAIN)
   const [peak, setPeak] = useState(false)
   const [depth, setDepth] = useState(0)
@@ -46,17 +47,17 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
     e.preventDefault()
     setError('')
     if (other && !when) return setError('เลือกวันและเวลาก่อน')
-    const t = other ? fromInput(when) : Date.now()
-    if (t > Date.now() + MIN) return setError('เวลานี้ยังมาไม่ถึง เลือกเวลาที่ผ่านมาแล้ว')
+    const t = other ? fromInput(when) : current()
+    if (t > current() + MIN) return setError('เวลานี้ยังมาไม่ถึง เลือกเวลาที่ผ่านมาแล้ว')
     const spot = spots.find((p) => p.name === where) ?? spots[0]
-    // น้ำขังหลังขอบปูนไม่บอกระดับน้ำข้างนอก
-    if (depth + spot.up < gate(spot)) return setError(`น้ำที่${spot.name} ต้องลึกเกินขอบปูน ${gate(spot) - spot.up} ซม. ถ้าตื้นกว่านี้เป็นน้ำขัง ใช้คำนวณไม่ได้`)
+    // น้ำขังหลังสันกั้นไม่บอกระดับน้ำข้างนอก
+    if (depth + spot.up < gate(spot)) return setError(`น้ำที่${spot.name} ต้องลึกเกินสันกั้น ${gate(spot) - spot.up} ซม. ถ้าตื้นกว่านี้เป็นน้ำขัง ใช้คำนวณไม่ได้`)
     const late = peak ? peakLag(t, wind) : lag
     if (late === null) return setError('ช่วง 4 ชั่วโมงก่อนเวลานี้ทะเลไม่ได้ขึ้นสูงสุด ตรวจเวลาอีกครั้ง หรือเอาเครื่องหมายออก')
     setBusy(true)
-    const blown = await fetchPastSurge(t - late * MIN).catch(() => null)
+    const blown = (await fetchPastSurge(t - late * MIN).catch(() => null)) ?? surgeLevel(t - late * MIN, wind)
     setBusy(false)
-    const entry: Entry = { id: newId(), t, depth: depth + spot.up, note: spot.up ? `วัดที่${spot.name} ${depth} ซม.` : '', wind: blown, rain: Math.round(rainLift(rain, late)(t).mid * 10) / 10, gauge: Math.round(gaugeFix(gauge, wind, late)(t) * 1000) / 10 }
+    const entry: Entry = { id: newId(), t, depth: depth + spot.up, base: MAIN, note: spot.up ? `วัดที่${spot.name} ได้ ${depth} ซม.` : '', wind: blown, rain: Math.round(rainLift(rain, late)(t).mid * 10) / 10, gauge: Math.round(gaugeFix(gauge, wind, late)(t) * 1000) / 10 }
     // บันทึกผิดครั้งเดียวทำให้แอปเตือนผิดทุกวัน จึงถามก่อน
     if (calibrate([entry], late)!.level < COMMON_LEVEL) setDoubt({ entry, late })
     else commit(entry, late)
@@ -130,7 +131,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
         <ul className="log">
           {entries.map((e) => (
             <li key={e.id}>
-              <span><b>{MAIN} {e.depth < 0 ? 'ยังแห้ง' : `${e.depth} ซม.`}</b> {dayShort(e.t)} {clock(e.t)} น.{e.note && <small>{e.note}</small>}
+              <span><b>{MAIN} {e.depth < 0 ? 'ยังแห้ง' : `ลึก ${e.depth} ซม.`}</b> {dayShort(e.t)} {clock(e.t)} น.{e.note && <small>{e.note}</small>}
                 {seaDuring(e, lag) - e.depth / 100 < COMMON_LEVEL && <small>ตอนนั้นทะเลไม่สูง ถ้าเป็นน้ำฝนให้ลบออก</small>}
               </span>
               <button type="button" onClick={() => { setEntries(entries.filter((x) => x.id !== e.id)); setRemoved(e) }} aria-label={`ลบ ${dayShort(e.t)} ${clock(e.t)}`}>ลบ</button>

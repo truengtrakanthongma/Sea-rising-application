@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, dayFull, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, spansAbove, startOfDay, thaiDate, thaiDow } from './engine.ts'
-import { cmText, isLater, placeFloods, schoolSeries, versus, type View } from './forecast.ts'
+import { gate, LOW_ONLY, lowFloods, placeFloods, schoolSeries, versus, type View, windCould, WIND_MAX, withMain } from './forecast.ts'
 import Scene, { Sky } from './Scene.tsx'
-import { EVENT, MAIN } from './school.ts'
+import { EVENT } from './school.ts'
 import Spots from './Spots.tsx'
-import { bodyWord, depthCm, highest, riskOf, wordOf } from './status.ts'
+import { depthCm, highest, riskOf, wordOf } from './status.ts'
 
 export default function CalendarTab(v: View) {
   const { now, wind, rain, gauge, limit, lag, places, rough } = v
@@ -18,13 +18,23 @@ export default function CalendarTab(v: View) {
     const pts = schoolSeries({ wind, rain, gauge, lag }, start - DAY, end + DAY)
     const turns = extremes(pts)
     const floods = spansAbove(pts, limit)
+    /** น้ำสูงเท่านี้จุดที่ต่ำที่สุดจึงเริ่มมีน้ำ */
+    const lowest = limit + Math.min(0, ...places.map(gate)) / 100
     return Array.from({ length: Math.round((end - start) / DAY) }, (_, i) => {
       const d = start + i * DAY
       const of = turns.filter((x) => x.t >= d && x.t < d + DAY)
       const flood = floods.find((s) => s.peakT >= d && s.peakT < d + DAY)
-      return { d, top: highest(of), turns: of, flood, spots: placeFloods(pts, { limit, places }, flood ?? null) }
+      const top = highest(of)
+      const spots = flood ? placeFloods(pts, { limit, places: withMain(places) }, flood) : top && top.level > lowest ? lowFloods(pts, { limit, places }, d) : []
+      const vague = top !== null && top.t > today && windCould(top, { wind, limit, lag })
+      const risk = top ? riskOf(top.level, limit) : 'ok'
+      return {
+        d, turns: of, flood, spots, vague,
+        risk: risk === 'ok' && (spots.length || vague) ? 'watch' : risk,
+        word: !top ? 'น้ำนิ่ง ขึ้นลงน้อยมาก' : vague ? 'อาจถึงโรงเรียนถ้าลมแรง' : spots.length && !flood ? LOW_ONLY : wordOf(top.level, limit),
+      }
     })
-  }, [start, end, wind, rain, gauge, limit, lag, places])
+  }, [start, end, today, wind, rain, gauge, limit, lag, places])
 
   function month(n: number) {
     setAdd(n)
@@ -41,18 +51,18 @@ export default function CalendarTab(v: View) {
       </div>
       <p className="key">
         <span className="flood">น้ำเข้าโรงเรียน</span>
-        <span className="watch">น้ำเกือบถึง</span>
+        <span className="watch">ต้องระวัง</span>
         <span className="ok">น้ำไม่ถึง</span>
       </p>
       <div className="cal">
         {DOW_SHORT.map((d) => <span key={d}>{d}</span>)}
-        {days.map(({ d, top }, i) => (
+        {days.map(({ d, risk, word }, i) => (
           <button
             type="button"
             key={d}
-            className={`${top ? riskOf(top.level, limit) : 'ok'}${d === today ? ' today' : ''}`}
+            className={`${risk}${d === today ? ' today' : ''}`}
             aria-pressed={d === day.d}
-            aria-label={`${dayFull(d)} ${top ? wordOf(top.level, limit) : 'น้ำนิ่ง'}`}
+            aria-label={`${dayFull(d)} ${word}`}
             style={i ? undefined : { gridColumnStart: thaiDow(d) + 1 }}
             onClick={() => setPicked(d)}
           >
@@ -62,15 +72,16 @@ export default function CalendarTab(v: View) {
       </div>
       <div className="day" aria-live="polite">
         <h2>{dayFull(day.d)}</h2>
-        <p className="big">{day.top ? wordOf(day.top.level, limit) : 'น้ำนิ่ง ขึ้นลงน้อยมาก'}</p>
+        <p className="big">{day.word}</p>
         {day.flood && <div className="card"><Sky hour={hourOf(day.flood.peakT)} /><Scene depth={depthCm(day.flood, limit)} places={places} hour={hourOf(day.flood.peakT)} /></div>}
         {day.flood && (
           <>
-            <p>{MAIN} มีน้ำราว <b>{about(day.flood.start)}–{about(day.flood.end)} น.</b> ลึกสุดราว {cmText(depthCm(day.flood, limit), rough, isLater(day.d, now))} ซม. ({bodyWord(depthCm(day.flood, limit))})</p>
+            <p>น้ำเริ่มเข้า <b>{about(day.flood.start)} น.</b> สูงสุด <b>{about(day.flood.peakT)} น.</b> ลดหมด <b>{about(day.flood.end)} น.</b></p>
             {day.d !== EVENT.day && <p>น้ำจะ{versus(day.flood.peak)}</p>}
-            <Spots spots={day.spots} rough={rough} later={isLater(day.d, now)} blind={!wind} />
           </>
         )}
+        {day.spots.length > 0 && !(day.vague && !day.flood) && <Spots spots={day.spots} rough={rough} now={now} blind={!wind} />}
+        {day.vague && <p>ยังไม่มีพยากรณ์ลมของวันนั้น ลมมรสุมทำให้น้ำสูงขึ้นได้ถึง {Math.round(WIND_MAX * 100)} ซม. พยากรณ์ลมมีล่วงหน้าราว 7 วัน กลับมาดูอีกครั้งก่อนถึงวันนั้น</p>}
         <ul className="turns">
           {day.turns.map((x) => (
             <li key={x.t}>
@@ -79,7 +90,7 @@ export default function CalendarTab(v: View) {
             </li>
           ))}
         </ul>
-        {day.d > now + 7 * DAY && <p className="fine">ยังอีกหลายวัน ควรกลับมาดูอีกครั้งก่อนถึงวันจริง</p>}
+        {day.d > now + 7 * DAY && !day.vague && <p className="fine">ยังอีกหลายวัน ควรกลับมาดูอีกครั้งก่อนถึงวันจริง</p>}
       </div>
     </section>
   )

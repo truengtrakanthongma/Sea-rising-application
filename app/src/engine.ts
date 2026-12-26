@@ -38,6 +38,13 @@ export function departureAt(t: number, surge: Surge | null, seasonal = seasonAt(
   return anomaly(lerp(p[i - 1], p[i], t), seasonal)
 }
 
+/** ผลของลมจาก NOAA ตอน t ตามพยากรณ์ที่มีอยู่ (null = ไม่ครอบคลุมเวลานั้น) */
+export function surgeLevel(t: number, surge: Surge | null): number | null {
+  const p = surge?.points ?? []
+  const i = p.findIndex((q) => q.t > t)
+  return i > 0 ? lerp(p[i - 1], p[i], t) : null
+}
+
 export const levelAt = (t: number, surge: Surge | null) => {
   const s = seasonAt(t)
   return tideAt(t) + s + departureAt(t, surge, s)
@@ -103,7 +110,8 @@ export function spansAbove(pts: Point[], limit: number): Span[] {
 /* ---------- บันทึกน้ำที่โรงเรียน → ระดับทะเลที่น้ำเริ่มเข้าโรงเรียน ---------- */
 
 /** depth = ความลึกที่จุดวัดของโรงเรียน (ซม.) 0 คือน้ำเพิ่งมาถึง · wind = ผลของลมจาก NOAA ตอนนั้น (null = ไม่มีข้อมูล ถือว่าปกติของฤดู) · rain = น้ำฝนที่ค้างตอนนั้น · gauge = ที่ปรับตามเครื่องวัดจริงตอนนั้น (ซม.) */
-export type Entry = { id: string; t: number; depth: number; note: string; wind: number | null; rain?: number; gauge?: number }
+/** base = จุดที่ depth นับจากพื้น บันทึกรุ่นก่อนไม่มีค่านี้ */
+export type Entry = { id: string; t: number; depth: number; base?: string; note: string; wind: number | null; rain?: number; gauge?: number }
 
 export const seaDuring = (e: Entry, lagMin: number) => {
   const t = e.t - lagMin * MIN

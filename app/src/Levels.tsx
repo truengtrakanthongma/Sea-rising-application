@@ -1,6 +1,5 @@
 import { about, DAY, type Point, relDay } from './engine.ts'
-import { cmText, deepAt, isLater, NO_WIND, type Place, wetSpans } from './forecast.ts'
-import { MAIN } from './school.ts'
+import { cmText, deepAt, doorText, isLater, NO_WIND, type Place, wetSpans, withMain } from './forecast.ts'
 
 /** เต็มแถบ = กี่ ซม. */
 const FULL = 40
@@ -12,7 +11,7 @@ type Props = {
   limit: number
   places: Place[]
   rough: boolean
-  /** ความลึกที่ลานตอนที่กำลังดู (ซม.) */
+  /** ความลึกที่จุดหลักตอนที่กำลังดู (ซม.) */
   depth: number
   /** กำลังดูวันต่อ ๆ ไป */
   later: boolean
@@ -21,30 +20,33 @@ type Props = {
   blind: boolean
 }
 
-/** ระดับน้ำทุกจุดในโรงเรียนตอนที่กำลังดู เรียงจากพื้นต่ำไปสูง พร้อมรอบที่กำลังจะมา */
+/** ระดับน้ำทุกจุดในโรงเรียนตอนที่กำลังดู เรียงตามลำดับที่น้ำเข้า พร้อมรอบที่กำลังจะมา */
 export default function Levels({ now, pts, limit, places, rough, depth, later, pooled, blind }: Props) {
-  const all: Place[] = [{ name: MAIN, up: 0 }, ...places].sort((a, b) => a.up - b.up)
   return (
     <>
-      <ul className="levels">
-        {all.map((p) => {
+      <p>เรียงตามลำดับที่น้ำเข้า ข้อ 1 ท่วมก่อน</p>
+      <ol className="levels">
+        {withMain(places).map((p, i) => {
           const cm = deepAt(p, depth)
           const spans = wetSpans(pts, limit, p)
           const inside = spans.find((s) => s.start <= now && s.end > now)
           const next = spans.find((s) => s.start > now && s.start < now + 7 * DAY)
+          /** น้ำกำลังท่วมและยังไม่ถึงจุดสูงสุด */
+          const rising = inside && inside.peakT > now ? inside : null
+          const goal = rising ?? (blind ? null : next)
           const trapped = p.rim ? `ขังราว ${p.rim} ซม. ต้องสูบออก` : ''
           return (
             <li key={p.name} className={cm ? 'wet' : ''}>
-              <b>{p.name}</b>
+              <b>{i + 1}. {p.name}</b>
               <strong>{cm ? <>{cmText(cm, rough, later)}<small>ซม.</small></> : pooled.includes(p.name) ? 'น้ำขัง' : 'แห้ง'}</strong>
-              <i><s style={{ width: pct(cm) }} />{next && !blind && <u style={{ left: pct(next.cm) }} />}</i>
-              {inside ? <span>น้ำจะลดราว {about(inside.end)} น.{trapped && ` แต่${trapped}`}</span> : pooled.includes(p.name) && <span>น้ำข้างนอกลดแล้ว แต่ยัง{trapped}</span>}
+              <i><s style={{ width: pct(cm) }} />{goal && <u style={{ left: pct(goal.cm) }} />}</i>
+              {inside ? <span>{rising && `จะลึกสุด ${cmText(rising.cm, rough)} ซม. ราว ${about(rising.peakT)} น. ${doorText(p, rising.cm, rough)} `}น้ำจะลดราว {about(inside.end)} น.{trapped && ` แต่${trapped}`}</span> : pooled.includes(p.name) && <span>น้ำข้างนอกลดแล้ว แต่ยัง{trapped}</span>}
               <span>{blind ? (next ? `${relDay(next.start, now)}น้ำน่าจะเข้า แต่บอกความลึกไม่ได้ เพราะยังไม่มีข้อมูลลม` : `รอบหน้า${NO_WIND}`)
-                : next ? `${relDay(next.start, now)} ${about(next.start)}–${about(next.end)} น. ลึกสุด ${cmText(next.cm, rough, isLater(next.start, now))} ซม.` : `7 วันนี้น้ำไม่น่าถึง${inside ? 'อีก' : ''}`}</span>
+                : next ? `${relDay(next.start, now)} ${about(next.start)}–${about(next.end)} น. ลึกสุด ${cmText(next.cm, rough, isLater(next.start, now))} ซม. ${doorText(p, next.cm, rough, isLater(next.start, now))}` : `7 วันนี้น้ำไม่น่าถึง${inside ? 'อีก' : ''}`}</span>
             </li>
           )
         })}
-      </ul>
+      </ol>
       <p className="fine">แถบฟ้าคือน้ำที่เวลานี้ ขีดแดงคือจุดที่น้ำจะขึ้นถึงในรอบหน้า เต็มแถบคือ {FULL} ซม.</p>
     </>
   )
