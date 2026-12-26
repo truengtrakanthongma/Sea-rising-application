@@ -7,7 +7,7 @@ import { WIND_GAIN } from '../app/src/constants.ts'
 import { atSchool, GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
 import { parseHeader } from '../app/src/noaa.ts'
 import { ADDED, EVENT, EVENT_PLACES, MAIN, OLD_MAIN, PRESET, WAS_UP } from '../app/src/school.ts'
-import { depthCm } from '../app/src/status.ts'
+import { bodyWord, depthCm } from '../app/src/status.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
 const OFFICIAL: [string, number][] = [
@@ -197,6 +197,7 @@ test('ค่าตั้งต้นตรงกับที่ครูบอ�
   // หน้าห้องน้ำท่วมเท่ากับที่ล้างจาน ทางเชื่อมขึ้นหลังจากนั้น
   assert.deepEqual(wet[1].wet, wet[0].wet)
   assert.ok(wet[2].wet!.start > wet[0].wet!.start)
+  assert.ok(wet[3].wet!.start > wet[2].wet!.start)
   // ทุกหน้าจอต้องเรียงตามนี้
   assert.deepEqual(all.map((p) => p.name).slice(0, order.length), order)
   assert.deepEqual(EVENT_PLACES.map((p) => p.name).filter((n) => order.includes(n)), order)
@@ -204,6 +205,8 @@ test('ค่าตั้งต้นตรงกับที่ครูบอ�
   const cm = (name: string) => spots.find((s) => s.name === name)!.wet?.cm ?? 0
   assert.deepEqual(['หน้าอาคาร 2', 'หน้าสหกรณ์', 'ทางเดินอาคาร 5'].map((n) => cm(n) >= all.find((p) => p.name === n)!.door!), [false, false, true])
   assert.deepEqual([cm('ทางเดินอาคาร 5'), cm('ถนนข้างป่าโกงกาง')], [20, 0])
+  // ครูกะว่าที่ล้างจานลึกราวหัวเข่า
+  assert.equal(bodyWord(cm('ที่ล้างจาน')), 'ประมาณเข่า')
   assert.ok(PRESET.places.length <= MAX_PLACES && PRESET.places.filter((p) => p.pic).length <= 5)
 })
 
@@ -229,7 +232,10 @@ test('วันที่ 26 ธ.ค. 2569: เวลาและความล�
   assert.ok(all.filter((p) => p.up > 0).every((p) => depth('14:47') < gate(p)))
   // กล้อง 15:25 น. พื้นที่ล้างจานเพิ่งพ้นน้ำ ครูบอกว่าต่ำเกือบถึงระดับน้ำ
   const bare = gate(all[0]) - depth('15:25')
-  assert.ok(bare > 0 && bare < 8, `พ้นน้ำ ${bare.toFixed(1)}`)
+  assert.ok(bare > 0 && bare < 4, `พ้นน้ำ ${bare.toFixed(1)}`)
+  // กล้อง 15:26 น. ทางเชื่อมแห้ง แต่ครูบอกว่าพื้นเกือบเท่าระดับน้ำ
+  const path = gate(all[2]) - depth('15:26')
+  assert.ok(path > 2 && path < 8, `สูงกว่าน้ำ ${path.toFixed(1)}`)
   // จุดที่น้ำขังตามกล้อง
   assert.deepEqual(all.filter(held).map((p) => p.name), ['ทางเดินอาคาร 5', 'ใต้อาคาร 8'])
 })

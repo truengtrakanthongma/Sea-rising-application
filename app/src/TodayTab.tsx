@@ -85,7 +85,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
           <p>{picked === null ? <Ticker /> : `${relDay(t, now)} ${clock(t)} น.`}</p>
           <div aria-live="polite">
           {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{low ? 'ท่วมแค่จุดต่ำ' : left[MAIN] ?? (reached ? 'น้ำเริ่มเข้า' : 'น้ำยังไม่เข้า')}</p>}
-          <p>{depth > 0.5 ? `ลึกที่${MAIN}${low ? ` (${low.name}ลึกกว่านี้ ${-low.up} ซม.)` : ''}` : low ? `${low.name}ลึก ${cmText(deepAt(low, depth), rough, isLater(t, now))} ซม. ${MAIN} แห้ง` : `ต่ำกว่าพื้น${MAIN} อยู่ ${Math.max(1, Math.round(-depth))} ซม.`}</p>
+          <p>{depth > 0.5 ? `ลึกที่${MAIN}${low ? ` (${low.name} ${cmText(deepAt(low, depth), rough, isLater(t, now))} ซม.)` : ''}` : low ? `${low.name}ลึก ${cmText(deepAt(low, depth), rough, isLater(t, now))} ซม. ${MAIN} แห้ง` : `ต่ำกว่าพื้น${MAIN} อยู่ ${Math.max(1, Math.round(-depth))} ซม.`}</p>
           {turn && <p className="until">{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำ${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม. `}จนถึง {clock(turn.t)} น.</p>}
           {picked === null && seen && now - seen.last.t < 2 * HOUR && <p className="until">เครื่องวัด{GAUGE.name} {clock(seen.last.t)} น. {heading(seen.speed)}</p>}
           </div>
