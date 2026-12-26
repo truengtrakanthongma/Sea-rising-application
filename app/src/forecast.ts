@@ -91,7 +91,7 @@ function answer(v: View, pts: Point[], turns: Extreme[], floods: Span[]): Answer
     risk,
     flood: null,
     spots,
-    detail: spots.length ? `${spots.map((s) => s.name).join(', ')} ราว ${about(Math.min(...spots.map((s) => s.wet!.start)))}–${about(Math.max(...spots.map((s) => s.wet!.end)))} น.` : blind ? `ไม่มีข้อมูลลม ซึ่งอาจทำให้น้ำสูงขึ้นอีก ${Math.round(WIND_MAX * 100)} ซม.` : `น้ำสูงสุด ${metres(soon.level)} เมตร`,
+    detail: spots.length ? `${spots.map((s) => s.name).join(', ')} ราว ${about(Math.min(...spots.map((s) => s.wet!.start)))}–${about(Math.max(...spots.map((s) => s.wet!.end)))} น.` : blind ? `ไม่มีข้อมูลลม ซึ่งอาจทำให้น้ำสูงขึ้นอีก ${Math.round(WIND_MAX * 100)} ซม.` : risk === 'watch' ? `สูงสุดราว ${about(soon.t)} น. อาจมีน้ำตื้น ๆ ที่${MAIN}` : `น้ำสูงสุด ${metres(soon.level)} เมตร`,
     title: spots.length ? (dip.start <= now ? LOW_ONLY : `${relDay(dip.start, now)} น้ำจะท่วมเฉพาะจุดต่ำ`) : blind ? 'ยังบอกไม่ได้ว่าน้ำจะถึงไหม' : risk === 'ok' ? '7 วันนี้น้ำไม่ถึงโรงเรียน' : `${relDay(soon.t, now)} ${wordOf(soon.level, limit)}`,
     steps: [
       { t: soon.t, text: 'น้ำขึ้นสูงสุด', short: 'สูงสุด', note: `ระดับ ${metres(soon.level)} เมตร` },

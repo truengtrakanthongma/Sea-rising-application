@@ -1,5 +1,5 @@
 import { about, DAY, type Point, relDay } from './engine.ts'
-import { cmText, deepAt, doorText, isLater, NO_WIND, type Place, wetSpans, withMain } from './forecast.ts'
+import { cmText, deepAt, doorText, gate, isLater, NO_WIND, type Place, wetSpans, withMain } from './forecast.ts'
 
 /** เต็มแถบ = กี่ ซม. */
 const FULL = 40
@@ -38,7 +38,7 @@ export default function Levels({ now, pts, limit, places, rough, depth, later, p
           return (
             <li key={p.name} className={cm ? 'wet' : ''}>
               <b>{i + 1}. {p.name}</b>
-              <strong>{cm ? <>{cmText(cm, rough, later)}<small>ซม.</small></> : pooled.includes(p.name) ? 'น้ำขัง' : 'แห้ง'}</strong>
+              <strong>{cm ? <>{cmText(cm, rough, later)}<small>ซม.</small></> : pooled.includes(p.name) ? 'น้ำขัง' : depth > gate(p) ? 'แค่เปียกพื้น' : 'แห้ง'}</strong>
               <i><s style={{ width: pct(cm) }} />{goal && <u style={{ left: pct(goal.cm) }} />}</i>
               {inside ? <span>{rising && `จะลึกสุด ${cmText(rising.cm, rough)} ซม. ราว ${about(rising.peakT)} น. ${doorText(p, rising.cm, rough)} `}น้ำจะลดราว {about(inside.end)} น.{trapped && ` แต่${trapped}`}</span> : pooled.includes(p.name) && <span>น้ำข้างนอกลดแล้ว แต่ยัง{trapped}</span>}
               <span>{blind ? (next ? `${relDay(next.start, now)}น้ำน่าจะเข้า แต่บอกความลึกไม่ได้ เพราะยังไม่มีข้อมูลลม` : `รอบหน้า${NO_WIND}`)

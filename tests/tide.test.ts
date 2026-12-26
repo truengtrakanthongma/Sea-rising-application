@@ -203,6 +203,17 @@ test('ค่าตั้งต้นตรงกับที่ครูบอ�
   assert.ok(PRESET.places.length <= MAX_PLACES && PRESET.places.filter((p) => p.pic).length <= 4)
 })
 
+test('ระดับน้ำนาทีใดก็ตรงกับเส้นกราฟ ทุกหน้าจึงบอกเลขเดียวกัน', () => {
+  const start = fromInput('2026-12-26T14:00')
+  const pts = series(start, start + 3 * HOUR, null)
+  for (const min of [4, 36.75, 59, 125]) {
+    const t = start + min * 60_000
+    const i = pts.findIndex((p) => p.t > t)
+    const [a, b] = [pts[i - 1], pts[i]]
+    assert.ok(Math.abs(levelAt(t, null) - (a.level + ((b.level - a.level) * (t - a.t)) / (b.t - a.t))) < 0.001, `นาทีที่ ${min}`)
+  }
+})
+
 test('ผลของลมตอนที่บันทึก อ่านได้เฉพาะช่วงที่พยากรณ์ครอบคลุม', () => {
   const wind = { cycle: 0, points: [{ t: 0, level: 0.1 }, { t: 2 * HOUR, level: 0.3 }] }
   assert.ok(Math.abs(surgeLevel(HOUR, wind)! - 0.2) < 1e-9)
@@ -241,6 +252,16 @@ test('ลานแห้งแต่จุดต่ำมีน้ำ: ต้อ
   assert.deepEqual([day.risk, day.title, day.spots.map((s) => [s.name, s.wet!.cm])], ['watch', 'วันนี้ น้ำจะท่วมเฉพาะจุดต่ำ', [['สนาม', 5], ['ใต้ถุน', 3]]])
   assert.match(summary({ ...v, limit: top + 0.05 }), /สนาม ลึกสุดราว 0–10 ซม\./)
   assert.equal(compute({ ...v, limit: top + 0.5 }).spots.length, 0)
+})
+
+test('น้ำเกือบถึง: บอกเวลาและจุดที่อาจมีน้ำ', () => {
+  const now = fromInput('2026-12-28T08:00')
+  const calm = { cycle: now, points: [{ t: now - 2 * DAY, level: 0 }, { t: now + 8 * DAY, level: 0 }] }
+  const v = { now, rain: null, gauge: null, lag: PRESET.lag, places: PRESET.places, rough: true, wind: calm }
+  const top = Math.max(...compute({ ...v, limit: 9 }).turns.filter((x) => x.high && startOfDay(x.t) === startOfDay(now)).map((x) => x.level))
+  const day = compute({ ...v, limit: top + 0.02 })
+  assert.deepEqual([day.risk, day.title, day.flood], ['watch', 'วันนี้ น้ำเกือบถึง', null])
+  assert.match(day.detail, /^สูงสุดราว 14:\d\d น\. อาจมีน้ำตื้น ๆ ที่หน้าอาคาร 2$/)
 })
 
 test('วันที่ยังไม่มีพยากรณ์ลม: เตือนถ้าลมอาจดันน้ำขึ้นมาถึง', () => {

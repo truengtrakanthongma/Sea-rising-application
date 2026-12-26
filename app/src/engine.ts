@@ -19,11 +19,17 @@ export type Span = { start: number; end: number; peak: number; peakT: number; op
 const tide = createTidePredictor(TIDE_CONSTITUENTS, { offset: MEAN_LEVEL })
 const season = createTidePredictor(SEASONAL_CONSTITUENTS)
 
-/** น้ำขึ้นน้ำลงอย่างเดียว เหนือระดับน้ำลงต่ำที่สุด */
-export const tideAt = (t: number) => tide.getWaterLevelAtTime({ time: new Date(t) }).level
-export const seasonAt = (t: number) => season.getWaterLevelAtTime({ time: new Date(t) }).level
-
 const lerp = (a: Point, b: Point, t: number) => a.level + ((b.level - a.level) * (t - a.t)) / (b.t - a.t)
+
+/** ไลบรารีปัดเวลาลงเป็นทุก 10 นาที จึงเฉลี่ยระหว่างสองค่าเอง ไม่อย่างนั้นตอนน้ำขึ้นลงเร็วจะคลาดได้ 4 ซม. */
+const everyMinute = (p: typeof tide) => (t: number) => {
+  const at = (x: number) => ({ t: x, level: p.getWaterLevelAtTime({ time: new Date(x) }).level })
+  const a = Math.floor(t / STEP) * STEP
+  return a === t ? at(a).level : lerp(at(a), at(a + STEP), t)
+}
+/** น้ำขึ้นน้ำลงอย่างเดียว เหนือระดับน้ำลงต่ำที่สุด */
+export const tideAt = everyMinute(tide)
+export const seasonAt = everyMinute(season)
 
 /** น้ำสูงหรือต่ำกว่าปกติของฤดูเท่าไหร่ เมื่อ NOAA บอกว่าลมดันน้ำขึ้น wind เมตร */
 export const anomaly = (wind: number, seasonal: number) => WIND_GAIN * (wind - NOAA_SEASONAL_SHARE * seasonal)

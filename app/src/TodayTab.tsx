@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, relDay, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
 import { cmText, compute, gate, isLater, lasting, roundText, versus, type View } from './forecast.ts'
-import { atSchool, GAUGE, moving, reading } from './gauge.ts'
+import { atSchool, GAUGE, heading, reading } from './gauge.ts'
 import Levels from './Levels.tsx'
 import { useNow } from './live.ts'
 import Measured from './Measured.tsx'
@@ -76,9 +76,9 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
           <p>{picked === null ? <Ticker /> : `${relDay(t, now)} ${clock(t)} น.`}</p>
           <div aria-live="polite">
           {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{pooled.length ? 'น้ำลดแล้ว' : 'น้ำยังไม่เข้า'}</p>}
-          <p>{depth > 0.5 ? `ลึกที่${MAIN} จุดแรกที่น้ำเข้า` : `ต่ำกว่าพื้น${MAIN} ${Math.max(1, Math.round(-depth))} ซม.`}</p>
-          {turn && <p className="until">{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำกำลัง${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม. `}จนถึง {relDay(turn.t, now) === relDay(t, now) ? '' : `${relDay(turn.t, now)} `}{clock(turn.t)} น.</p>}
-          {picked === null && seen && now - seen.last.t < 2 * HOUR && <p className="until">เครื่องวัดที่{GAUGE.name} {clock(seen.last.t)} น. {moving(seen.speed)}</p>}
+          <p>{depth > 0.5 ? `ลึกที่${MAIN} จุดแรกที่น้ำเข้า` : `ต่ำกว่าพื้น${MAIN} อยู่ ${Math.max(1, Math.round(-depth))} ซม.`}</p>
+          {turn && <p className="until">{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำ${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม. `}จนถึง {clock(turn.t)} น.</p>}
+          {picked === null && seen && now - seen.last.t < 2 * HOUR && <p className="until">เครื่องวัด{GAUGE.name} {clock(seen.last.t)} น. {heading(seen.speed)}</p>}
           </div>
         </div>
         <Scene depth={depth} places={places} pooled={pooled} hour={hour} glide={!drag} />

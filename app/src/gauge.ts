@@ -88,4 +88,6 @@ export function reading(g: Gauge, wind: Surge | null) {
     odd: (misses(g, wind).at(-1)?.level ?? 0) > 0.3,
   }
 }
-export const moving = (speed: number | null) => (speed === null ? '' : Math.abs(speed) < 3 ? 'น้ำทรงตัว' : `น้ำกำลัง${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม.`)
+/** น้ำกำลังขึ้นหรือลง */
+export const heading = (speed: number | null) => (speed === null ? '' : Math.abs(speed) < 3 ? 'น้ำทรงตัว' : `น้ำกำลัง${speed > 0 ? 'ขึ้น' : 'ลง'}`)
+export const moving = (speed: number | null) => `${heading(speed)}${speed !== null && Math.abs(speed) >= 3 ? `ชั่วโมงละ ${Math.abs(speed)} ซม.` : ''}`
