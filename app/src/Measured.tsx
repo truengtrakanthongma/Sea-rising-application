@@ -1,23 +1,28 @@
-import { clock, startOfDay, type Surge } from './engine.ts'
-import { type Gauge, GAUGE, moving, reading } from './gauge.ts'
+import { clock, HOUR, relDay, startOfDay, type Surge } from './engine.ts'
+import { type Gauge, moving, reading } from './gauge.ts'
 
 type Props = { now: number; gauge: Gauge | null; wind: Surge | null; state: string }
 
-/** น้ำจริงจากเครื่องวัดที่ใกล้และขึ้นลงพร้อมกับโรงเรียน */
+/** เทียบน้ำทะเลจริงกับที่คำนวณ เครื่องวัดอยู่คนละที่กับโรงเรียน จึงบอกก่อนเสมอว่าใช้ทำอะไร */
 export default function Measured({ now, gauge, wind, state }: Props) {
-  if (!gauge) return <p>{state === 'error' ? 'ตอนนี้ดึงค่าจากเครื่องวัดไม่ได้ จะลองใหม่ให้เอง ระหว่างนี้ตัวเลขมาจากการคำนวณอย่างเดียว' : 'กำลังดึงค่าจากเครื่องวัด'}</p>
-  const { last, top, prev, speed, miss } = reading(gauge, wind)
-  const more = prev ? Math.round((top.level - prev.level) * 100) : 0
-  const ago = Math.max(1, Math.round((now - last.t) / 60_000))
+  const real = gauge && reading(gauge, wind)
+  const more = real?.prev ? Math.round((real.top.level - real.prev.level) * 100) : 0
   return (
     <>
-      <p className="gauge"><strong>{last.level.toFixed(2)}<small>ม.</small></strong><b>{moving(speed)}</b></p>
-      <p className="fine">{GAUGE.name} อ.สวี วัดเมื่อ {clock(last.t)} น. {ago < 120 ? `(${ago} นาทีก่อน)` : 'หลังจากนั้นเครื่องวัดยังไม่ส่งค่ามา'}</p>
-      <dl>
-        <div><dt>{startOfDay(top.t) === startOfDay(now) ? 'วันนี้' : 'เมื่อวาน'}วัดได้สูงสุด{prev && <small>{Math.abs(more) < 2 ? 'ใกล้เคียงกับวันก่อนหน้า' : `${more > 0 ? 'สูง' : 'ต่ำ'}กว่าวันก่อนหน้า ${Math.abs(more)} ซม.`}</small>}</dt><dd>{top.level.toFixed(2)} ม. เวลา {clock(top.t)} น.</dd></div>
-        {miss !== null && <div><dt>ต่างจากที่คำนวณไว้{miss !== 0 && <small>{miss > 0 ? 'ปรับตัวเลขทุกจุดขึ้นให้แล้ว' : 'ไม่ปรับลง เผื่อไว้ก่อน เพราะคลองมักขึ้นช้ากว่าโรงเรียน'}</small>}</dt><dd>{miss ? `${miss > 0 ? 'สูงกว่า' : 'ต่ำกว่า'} ${Math.abs(miss)} ซม.` : 'ตรงกัน'}</dd></div>}
-      </dl>
-      {miss !== null && miss > 30 && <p>น้ำในคลองสูงกว่าที่ทะเลจะทำได้มาก อาจมีน้ำหลากจากต้นคลอง ให้ถามเทศบาลหรือ อบต.</p>}
+      <p>ตัวเลขของโรงเรียน<b>ไม่ได้วัดจากคลองสวี</b> แต่คำนวณจากตารางน้ำปากน้ำชุมพร ลม และฝน คลองสวีใช้ดูแค่ว่าทะเลจริงสูงกว่าที่คำนวณไหม ถ้าสูงกว่า แอปบวกเพิ่มให้ทุกจุด</p>
+      {!real ? <p>{state === 'error' ? 'ตอนนี้ดึงค่าจากเครื่องวัดไม่ได้ จะลองใหม่ให้เอง ระหว่างนี้ตัวเลขมาจากการคำนวณอย่างเดียว' : 'กำลังดึงค่าจากเครื่องวัด'}</p> : (
+        <dl>
+          {real.miss && <div><dt>น้ำจริงเทียบกับที่คำนวณ<small>{startOfDay(real.miss.t) !== startOfDay(now) && `${relDay(real.miss.t, now)} `}{clock(real.miss.t)} น. {real.miss.cm > 0 ? 'บวกเพิ่มให้แล้ว' : real.miss.cm < 0 ? 'ไม่ปรับลง เผื่อไว้ก่อน' : ''}</small></dt><dd>{real.miss.cm ? `${real.miss.cm > 0 ? 'สูงกว่า' : 'ต่ำกว่า'} ${Math.abs(real.miss.cm)} ซม.` : 'ตรงกัน'}</dd></div>}
+          <div><dt>คลองสวี {clock(real.last.t)} น.<small>{now - real.last.t < 2 * HOUR ? moving(real.speed) : 'หลังจากนั้นยังไม่ส่งค่ามา'}</small></dt><dd>{real.last.level.toFixed(2)} ม.</dd></div>
+          <div><dt>สูงสุด{startOfDay(real.top.t) === startOfDay(now) ? 'วันนี้' : 'เมื่อวาน'} {clock(real.top.t)} น.{real.prev && <small>{Math.abs(more) < 2 ? 'ใกล้เคียงกับวันก่อนหน้า' : `${more > 0 ? 'สูง' : 'ต่ำ'}กว่าวันก่อนหน้า ${Math.abs(more)} ซม.`}</small>}</dt><dd>{real.top.level.toFixed(2)} ม.</dd></div>
+        </dl>
+      )}
+      {real?.miss && real.miss.cm > 30 && <p>น้ำที่คลองสวีสูงกว่าที่ทะเลจะทำได้มาก อาจเป็นน้ำหลากจากต้นคลอง แอปจึงบวกเพิ่มไม่เกิน 20 ซม. ให้ถามเทศบาลหรือ อบต. ว่าแถวโรงเรียนมีน้ำหลากไหม</p>}
+      <details>
+        <summary>ทำไมใช้คลองสวีซึ่งอยู่ไกล</summary>
+        <p>ที่ปากน้ำชุมพรยังไม่พบเครื่องวัดที่เปิดค่าสดให้ดู เครื่องในตัวเมืองชุมพรอยู่ใกล้กว่า แต่ส่งค่าชั่วโมงละครั้งและขึ้นลงตามทะเลได้ไม่ดีเท่า คลองสวีห่างจากปากน้ำชุมพรราว 30 กม. และส่งค่าทุก 10 นาที</p>
+        <p>ใช้เทียบได้เพราะทะเลแถบนี้ขึ้นลงไปด้วยกัน คลองสวีกับหลังสวนห่างกันราว 30 กม. แต่น้ำขึ้นสูงสุดแต่ละวันสูงต่ำตามกัน คลาดกันราว 3 ซม. (เทียบ 22 วัน)</p>
+      </details>
     </>
   )
 }

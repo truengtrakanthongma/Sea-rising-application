@@ -168,6 +168,7 @@ a { color: inherit; }
 .pair button { padding: 8px; background: rgba(255, 255, 255, .16); }
 
 .until { margin-top: 2px; font-weight: 600; }
+.from { font-size: 16px; }
 
 /* น้ำขึ้น–ลงเป็นช่วง ๆ ต่อกันเป็นเส้นเวลา */
 h3 { margin: 0; font-size: 21px; line-height: 1.4; font-weight: 600; }
@@ -200,9 +201,6 @@ h3 { margin: 0; font-size: 21px; line-height: 1.4; font-weight: 600; }
 .levels u { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--alarm-ink); }
 
 /* จุดกะพริบบอกว่ากำลังเดินตามเวลาจริง */
-.gauge { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; margin-top: 4px; font-size: 20px; }
-.gauge strong { font-size: 52px; line-height: 1.15; font-weight: 300; font-variant-numeric: tabular-nums; }
-.gauge small { margin-left: 6px; font-size: 20px; font-weight: 400; }
 .live { font-variant-numeric: tabular-nums; }
 .live::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #ff6f52; animation: beat 2s ease-in-out infinite; }
 @keyframes beat { 50% { opacity: .35; } }
@@ -271,6 +269,7 @@ th small { display: block; font-size: 14px; line-height: 1.2; }
 .about a { color: inherit; font-weight: 600; }
 details { margin-top: 14px; }
 summary { min-height: 46px; padding: 9px 0; font-weight: 600; cursor: pointer; }
+details p + p { margin-top: 10px; }
 
 /* ปฏิทิน */
 .pager { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; text-align: center; }

@@ -170,12 +170,27 @@ test('เครื่องวัดจริง: ปรับระดับใ
   // น้ำหลากจากต้นคลองปรับขึ้นได้ไม่เกิน 20 ซม. น้ำในคลองต่ำกว่าที่คำนวณไม่ปรับลง เพราะบอกต่ำไปอันตรายกว่า
   near(fix(0.8)(at), 0.2)
   assert.deepEqual([fix(-0.05)(at), fix(-0.25)(at), fix(-0.6)(at), gaugeFix(null, null, 70)(at)], [0, 0, 0, 0])
-  assert.deepEqual([0.8, 0.05, -0.05, -0.6].map((off) => reading(made(off), null).miss), [80, 5, -5, null])
+  assert.deepEqual([0.8, 0.05, -0.05, -0.6].map((off) => reading(made(off), null).miss?.cm ?? null), [80, 5, -5, null])
   // ก่อนมีค่าแรก ค่อย ๆ เข้าหา ไม่กระโดด
   near(fix(0.06)(at - 2.5 * HOUR), 0.03)
   const base = { wind: null, rain: null, lag: 70 }
   const [a, b] = [null, made(0.05)].map((gauge) => schoolSeries({ ...base, gauge }, at, at + HOUR)[0].level)
   near(b - a, 0.05)
+})
+
+test('เครื่องวัดจริง: คลองที่ระบายช้าตอนน้ำลง ไม่ดันตัวเลขของวันถัดไปขึ้น แต่ถ้าสูงผิดปกติยังนับ', () => {
+  const [from, top, end] = ['08:00', '14:00', '16:30'].map((s) => fromInput(`2026-12-26T${s}`))
+  const made = (extra: (t: number) => number) => ({ got: 0, points: Array.from({ length: (end - from) / (10 * MIN) + 1 }, (_, i) => from + i * 10 * MIN).map((t) => ({ t, level: levelAt(t - GAUGE.lag * MIN, null) - GAUGE.zero + extra(t) })) })
+  // เหมือนวันที่ 26 ธ.ค. ตอนน้ำสูงสุดตรงกับที่คำนวณ แล้วขาลงค่อย ๆ ห่างขึ้นถึง 9 ซม.
+  const slow = made((t) => (0.09 * Math.max(0, t - top)) / (end - top))
+  const fix = gaugeFix(slow, null, GAUGE.lag)
+  for (const t of [top, end, top + DAY]) assert.ok(fix(t) < 0.01, `${fix(t)}`)
+  const seen = reading(slow, null).miss!
+  assert.ok(Math.abs(seen.cm) <= 1 && seen.t >= top && seen.t < end - HOUR)
+  // ทะเลสูงขึ้นจริงตอนขาลง เช่นลมแรงขึ้น นับส่วนที่เกิน 10 ซม.
+  const storm = made((t) => (t > top + 40 * MIN ? 0.25 : 0))
+  assert.ok(Math.abs(gaugeFix(storm, null, GAUGE.lag)(end) - 0.15) < 1e-6)
+  assert.deepEqual(reading(storm, null).miss, { t: end, cm: 25 })
 })
 
 test('เครื่องวัดจริง: สรุปว่าขึ้น ลง หรือทรงตัว และสูงสุดวันนี้เทียบเมื่อวาน', () => {

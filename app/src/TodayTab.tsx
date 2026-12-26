@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, relDay, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
 import { cmText, compute, deepAt, firstLevel, gate, held, isLater, lasting, POOLED, roundText, versus, type View, withMain } from './forecast.ts'
-import { atSchool, GAUGE, heading, reading } from './gauge.ts'
+import { atSchool, GAUGE } from './gauge.ts'
 import Levels from './Levels.tsx'
 import { useNow } from './live.ts'
 import Measured from './Measured.tsx'
@@ -52,7 +52,6 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
   const reached = depth > gate(withMain(places)[0]) - 1
   const hour = hourOf(t)
   const real = useMemo(() => (gauge ? atSchool(gauge.points, wind, lag) : []), [gauge, wind, lag])
-  const seen = gauge && reading(gauge, wind)
   const turn = turns.find((x) => x.t > t)
   /** รอบที่ต้องเตรียมตัว: ถ้าน้ำท่วมอยู่แล้ว คือรอบถัดไป */
   const ahead = later ?? flood
@@ -87,7 +86,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
           {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{low ? 'ท่วมแค่จุดต่ำ' : left[MAIN] ?? (reached ? 'น้ำเริ่มเข้า' : 'น้ำยังไม่เข้า')}</p>}
           <p>{depth > 0.5 ? `ลึกที่${MAIN}${low ? ` (${low.name} ${cmText(deepAt(low, depth), rough, isLater(t, now))} ซม.)` : ''}` : low ? `${low.name}ลึก ${cmText(deepAt(low, depth), rough, isLater(t, now))} ซม. ${MAIN} แห้ง` : `ต่ำกว่าพื้น${MAIN} อยู่ ${Math.max(1, Math.round(-depth))} ซม.`}</p>
           {turn && <p className="until">{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำ${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม. `}จนถึง {clock(turn.t)} น.</p>}
-          {picked === null && seen && now - seen.last.t < 2 * HOUR && <p className="until">เครื่องวัด{GAUGE.name} {clock(seen.last.t)} น. {heading(seen.speed)}</p>}
+          <p className="from">คำนวณจากทะเลปากน้ำชุมพร{wind && ' ลม'}{rain && ' ฝน'}</p>
           </div>
         </div>
         <Scene depth={depth} places={places} left={left} hour={hour} glide={!drag} />
@@ -103,13 +102,8 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
           ))}
         </div>
         <TimeSlider pts={local} now={now} t={t} limit={limit} real={real} onPick={(x) => pick(x, true)} />
-        <p className="hint">ลากนิ้วบนเส้น เพื่อดูน้ำเวลาอื่น{real.length > 0 && <><br />เส้นหนาคือน้ำจริงจากเครื่องวัด</>}</p>
+        <p className="hint">ลากนิ้วบนเส้น เพื่อดูน้ำเวลาอื่น{real.length > 0 && <><br />เส้นหนาคือน้ำจริงที่{GAUGE.name} ไว้เทียบกับที่คำนวณ</>}</p>
       </div>
-
-      <section>
-        <h2>น้ำจริงจากเครื่องวัด</h2>
-        <Measured {...{ now, gauge, wind }} state={v.gaugeState} />
-      </section>
 
       <section>
         <h2>ทุกจุด{picked === null ? 'ตอนนี้' : ` ${relDay(t, now)} ${clock(t)} น.`}</h2>
@@ -146,6 +140,11 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
       </section>
 
       <section>
+        <h2>เทียบกับเครื่องวัดที่{GAUGE.name}</h2>
+        <Measured {...{ now, gauge, wind }} state={v.gaugeState} />
+      </section>
+
+      <section>
         <h2>7 วันข้างหน้า</h2>
         <ul className="week">
           {days.map(({ d, top, flood }) => {
@@ -171,7 +170,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
         <p>
           <b>ถ้าฝนตกหนักกว่าที่พยากรณ์ น้ำจะสูงกว่าที่บอก</b> ต้องการความช่วยเหลือโทร <a href="tel:1784">1784</a> (ปภ.)
         </p>
-        <p className="fine">หน้านี้เดินตามเวลาจริงและดึงข้อมูลใหม่ให้เอง ไม่ต้องกดรีเฟรช ในโรงเรียนยังไม่มีเครื่องวัด ความลึกแต่ละจุดจึงคำนวณจากน้ำขึ้นน้ำลง ลม และฝน แล้วปรับขึ้นถ้าเครื่องวัดของ สสน. ที่คลองสวีวัดได้สูงกว่าที่คำนวณ</p>
+        <p className="fine">หน้านี้เดินตามเวลาจริงและดึงข้อมูลใหม่ให้เอง ไม่ต้องกดรีเฟรช ในโรงเรียนยังไม่มีเครื่องวัด ความลึกแต่ละจุดจึงคำนวณจากน้ำขึ้นน้ำลงที่ปากน้ำชุมพร ลม และฝน</p>
         {v.missing && <p>ตอนนี้ดึงพยากรณ์{v.missing}ไม่ได้ {v.missing.includes('ลม') ? 'น้ำจริงอาจสูงกว่าที่บอกได้ถึง 35 ซม.' : 'ถ้าฝนตกหนัก น้ำจะสูงกว่าที่บอก'}</p>}
       </section>
     </>

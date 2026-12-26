@@ -1,7 +1,7 @@
 /** สรุปพยากรณ์เป็นคำตอบเดียว: จะเกิดอะไร กี่โมง */
 import { SCHOOL_NAME } from './constants.ts'
 import { about, clock, DAY, dayFull, type Entry, type Extreme, extremes, HOUR, metres, MIN, type Point, relDay, seaTime, series, type Span, spansAbove, startOfDay, type Surge, wallClock } from './engine.ts'
-import { type Gauge, GAUGE, gaugeFix, moving, reading } from './gauge.ts'
+import { type Gauge, gaugeFix } from './gauge.ts'
 import { type Rain, rainLift } from './rain.ts'
 import { ADDED, EVENT, LATER_CM, MAIN, MAIN_DOOR, OLD_MAIN, PRESET, READ_CM, ROUGH_CM, WAS_UP } from './school.ts'
 import { bodyWord, depthCm, highest, type Risk, riskOf, wordOf } from './status.ts'
@@ -264,13 +264,11 @@ export function summary(v: View) {
     ...(dry.length ? [`• ${blind ? NO_WIND : 'น้ำไม่น่าถึง'}: ${dry.join(', ')}`] : []),
   ]
   const at = (t: number) => `${relDay(t, v.now)} ${clock(t)} น.`
-  const real = v.gauge && reading(v.gauge, v.wind)
   return [
     `น้ำทะเลหนุน ${SCHOOL_NAME}`,
     `(ดูเมื่อ ${dayFull(v.now)} ${wallClock(v.now)} น.)`,
     '',
     title,
-    ...(real ? [`เครื่องวัดจริงที่${GAUGE.name} ${clock(real.last.t)} น. ${moving(real.speed)}`] : []),
     ...(flood && startOfDay(flood.peakT) !== EVENT.day ? [`น้ำจะ${versus(flood.peak)}`] : []),
     ...steps.map((s) => `• ${relDay(s.t, v.now)} ราว ${about(s.t)} น. ${s.text}${s.note ? ` ${s.note}` : ''}`),
     ...(list === spots ? each : []),

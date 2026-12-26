@@ -1,5 +1,9 @@
 /**
- * น้ำจริงจากเครื่องวัดที่คลองสวี (สถานี "สวี 1" ของ สสน. ส่งค่าทุก 10 นาที)
+ * น้ำจริงจากเครื่องวัดที่คลองสวี (สถานี "สวี 1" ของ สสน. ส่งค่าทุก 10 นาที) ใช้เทียบอย่างเดียวว่าทะเลจริงสูงกว่าที่คำนวณไหม
+ *
+ * ที่ปากน้ำชุมพรยังไม่พบเครื่องวัดที่เปิดค่าสด สะพานเทศบาล 2 ในตัวเมืองอยู่ใกล้กว่า (10 กม.) แต่ส่งชั่วโมงละครั้งและตามทะเลได้ไม่ดีเท่า
+ * (23 วัน ยอดน้ำคลาดจากที่คำนวณ 11 ซม. สวี 7 ซม.) สวีอยู่ไกล 30 กม. ก็ยังใช้ได้ เพราะทะเลแถบนี้ขึ้นลงไปด้วยกัน
+ * ยอดน้ำรายวันของสวีกับหลังสวนซึ่งห่างกัน 31 กม. คลาดกันแค่ 3 ซม.
  *
  * ปลายคลองขึ้นลงตามทะเล เทียบ 29 วันที่ไม่มีน้ำหลาก (24 พ.ย.–26 ธ.ค. 2569) แล้วช้ากว่าทะเลราว 70 นาทีเหมือนที่โรงเรียน
  * และต่ำกว่าระดับที่แอปคำนวณคงที่ 0.56 ม. เพราะใช้ศูนย์วัดคนละแบบ ส่วนที่ต่างจากนี้คือสิ่งที่พยากรณ์พลาดไป
@@ -11,6 +15,10 @@ export const GAUGE = { id: 845, name: 'คลองสวี', zero: 0.56, lag: 
 const LOW = 2.6
 /** ปรับขึ้นได้ไม่เกินนี้ (เมตร) กันน้ำหลากจากต้นคลองและเครื่องวัดเสีย */
 const UP = 0.2
+/** ทะเลลดจากจุดสูงสุดของรอบเกินนี้ (เมตร) ถือว่าเป็นขาลง */
+const EBB = 0.05
+/** ขาลงคลองระบายช้ากว่าทะเล จึงสูงกว่าที่คำนวณได้ถึงเท่านี้ (เมตร) ทั้งที่ทะเลไม่ได้สูงขึ้น (สูงสุดที่พบใน 21 วัน) */
+const SLOW = 0.1
 /** กระโดดเกินนี้ใน 10 นาทีคือค่าเสีย */
 const SPIKE = 0.15
 
@@ -44,23 +52,24 @@ export const atSchool = (points: Point[], wind: Surge | null, lag: number): Poin
 })
 
 /** น้ำจริงต่างจากที่คำนวณไว้เท่าไหร่ (เมตร) เฉลี่ยรอบละ 40 นาที ใช้เฉพาะตอนที่เทียบได้ */
-function misses(g: Gauge, wind: Surge | null): Point[] {
-  const raw = g.points.flatMap((p) => {
-    const sea = p.t - GAUGE.lag * MIN
-    if (wind && sea < wind.points[0].t) return []
-    const level = levelAt(sea, wind)
-    const miss = p.level + GAUGE.zero - level
-    return level < LOW || miss < -0.4 ? [] : [{ t: p.t, level: miss }]
+function misses(g: Gauge, wind: Surge | null): (Point & { ebb: boolean })[] {
+  const all = g.points.flatMap((p) => {
+    const late = p.t - GAUGE.lag * MIN
+    if (wind && late < wind.points[0].t) return []
+    const sea = levelAt(late, wind)
+    return [{ t: p.t, sea, level: p.level + GAUGE.zero - sea }]
   })
+  const raw = all.filter((p) => p.sea >= LOW && p.level >= -0.4)
+    .map((p) => ({ t: p.t, level: p.level, ebb: all.some((q) => q.t < p.t && p.t - q.t < 7 * HOUR && q.sea > p.sea + EBB) }))
   return raw.map((p) => {
-    const near = raw.filter((q) => Math.abs(q.t - p.t) <= 20 * MIN)
-    return { t: p.t, level: near.reduce((s, q) => s + q.level, 0) / near.length }
+    const near = raw.filter((q) => q.ebb === p.ebb && Math.abs(q.t - p.t) <= 20 * MIN)
+    return { ...p, level: near.reduce((s, q) => s + q.level, 0) / near.length }
   })
 }
 
 /**
  * สิ่งที่พลาดตอนนี้บอกอะไรเกี่ยวกับอีก ms ข้างหน้า: ราว 40% เป็นของทะเลจริง อยู่ถึงวันถัดไป ที่เหลือเป็นจังหวะเฉพาะของคลอง หายไปใน 1–2 ชั่วโมง
- * (จาก 29 วันเดียวกัน ปรับแล้วยอดน้ำคลาดเหลือ 4 ซม. เมื่อดูล่วงหน้า 2–5 ชั่วโมง จากเดิม 6 ซม.)
+ * (เทียบ 22 วัน ยอดน้ำคลาดจากเดิม 6 ซม. เหลือ 4 ซม. ตอนใกล้น้ำสูงสุด 5 ซม. ก่อนหน้านั้น 1–2 ชั่วโมง และ 5.5 ซม. ก่อนหน้านั้น 1 วัน)
  */
 const lasts = (ms: number) => 0.6 * Math.exp(-ms / (1.5 * HOUR)) + 0.4 * Math.min(1, Math.max(0, 1 - (ms - DAY) / (3 * DAY)))
 
@@ -69,35 +78,40 @@ const lasts = (ms: number) => 0.6 * Math.exp(-ms / (1.5 * HOUR)) + 0.4 * Math.mi
  * ไม่ปรับลง เพราะขาขึ้นคลองมักช้ากว่าโรงเรียน และบอกต่ำไปอันตรายกว่าบอกสูงไป
  * (26 ธ.ค. 2569 ถ้าปรับลงด้วย แอปจะบอกว่าน้ำล้นเข้าอาคาร 5 ตอน 12:20 น. ทั้งที่วิดีโอ 12:05 น. น้ำล้นเข้ามา 3–5 ซม. แล้ว
  *  เทียบยอดน้ำ 22 วัน ปรับขึ้นอย่างเดียวคลาดเฉลี่ย 0 ซม. ปรับลงด้วยบอกต่ำไปเฉลี่ย 2 ซม.)
+ * ใช้ขาขึ้นกับตอนน้ำสูงสุดเป็นหลัก ขาลงนับเฉพาะส่วนที่เกิน SLOW ไม่อย่างนั้นคลองที่ระบายช้าจะดันตัวเลขของวันถัดไปขึ้นไปด้วย
  */
 export function gaugeFix(g: Gauge | null, wind: Surge | null, lag: number): (t: number) => number {
-  const fix = g ? misses(g, wind).map((p) => ({ t: p.t + (lag - GAUGE.lag) * MIN, level: Math.min(UP, Math.max(0, p.level)) })) : []
-  return (t) => {
-    const i = fix.findLastIndex((p) => p.t <= t)
-    const [a, b] = [fix[i], fix[i + 1]]
-    if (a && b && b.t - a.t < 2 * HOUR) return a.level + ((b.level - a.level) * (t - a.t)) / (b.t - a.t)
-    const old = a ? a.level * lasts(t - a.t) : 0
-    // ค่อย ๆ เข้าหาค่าแรกของช่วงถัดไป เส้นน้ำจะได้ไม่กระโดด
-    return b && b.t - t < HOUR ? b.level + ((old - b.level) * (b.t - t)) / HOUR : old
+  const all = g ? misses(g, wind) : []
+  const line = (ebb: boolean) => {
+    const fix = all.filter((p) => p.ebb === ebb).map((p) => ({ t: p.t + (lag - GAUGE.lag) * MIN, level: Math.min(UP, Math.max(0, p.level - (ebb ? SLOW : 0))) }))
+    return (t: number) => {
+      const i = fix.findLastIndex((p) => p.t <= t)
+      const [a, b] = [fix[i], fix[i + 1]]
+      if (a && b && b.t - a.t < 2 * HOUR) return a.level + ((b.level - a.level) * (t - a.t)) / (b.t - a.t)
+      const old = a ? a.level * lasts(t - a.t) : 0
+      // ค่อย ๆ เข้าหาค่าแรกของช่วงถัดไป เส้นน้ำจะได้ไม่กระโดด
+      return b && b.t - t < HOUR ? b.level + ((old - b.level) * (b.t - t)) / HOUR : old
+    }
   }
+  const [rise, fall] = [line(false), line(true)]
+  return (t) => Math.max(rise(t), fall(t))
 }
 
 const topOf = (p: Point[]) => (p.length ? p.reduce((a, b) => (b.level > a.level ? b : a)) : null)
 
-/** สรุปค่าที่วัดได้ speed = ขึ้น (+) หรือลง (−) ชั่วโมงละกี่ ซม. miss = ต่างจากที่คำนวณกี่ ซม. (null = เทียบไม่ได้) */
+/** สรุปค่าที่วัดได้ speed = ขึ้น (+) หรือลง (−) ชั่วโมงละกี่ ซม. miss = ครั้งล่าสุดที่เทียบได้ ต่างจากที่คำนวณกี่ ซม. (null = เทียบไม่ได้) */
 export function reading(g: Gauge, wind: Surge | null) {
   const last = g.points[g.points.length - 1]
   const before = g.points.findLast((p) => p.t <= last.t - 40 * MIN && p.t > last.t - 2 * HOUR)
   const day = Math.floor((last.t + 7 * HOUR) / DAY) * DAY - 7 * HOUR
   const top = topOf(g.points.filter((p) => p.t >= day))!
   const prev = topOf(g.points.filter((p) => p.t < day && p.t >= day - DAY))
-  const miss = misses(g, wind).at(-1)
+  const miss = misses(g, wind).findLast((p) => !p.ebb || p.level > SLOW)
   return {
     last, top, prev,
     speed: before ? Math.round(((last.level - before.level) * 100 * HOUR) / (last.t - before.t)) : null,
-    miss: miss && last.t - miss.t < HOUR ? Math.round(miss.level * 100) : null,
+    miss: miss ? { t: miss.t, cm: Math.round(miss.level * 100) } : null,
   }
 }
-/** น้ำกำลังขึ้นหรือลง */
-export const heading = (speed: number | null) => (speed === null ? '' : Math.abs(speed) < 3 ? 'น้ำทรงตัว' : `น้ำกำลัง${speed > 0 ? 'ขึ้น' : 'ลง'}`)
-export const moving = (speed: number | null) => `${heading(speed)}${speed !== null && Math.abs(speed) >= 3 ? `ชั่วโมงละ ${Math.abs(speed)} ซม.` : ''}`
+/** น้ำกำลังขึ้นหรือลงเร็วแค่ไหน */
+export const moving = (speed: number | null) => (speed === null ? '' : Math.abs(speed) < 3 ? 'น้ำทรงตัว' : `น้ำกำลัง${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม.`)
