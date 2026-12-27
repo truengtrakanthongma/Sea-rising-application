@@ -3,7 +3,7 @@ import { SCHOOL_NAME } from './constants.ts'
 import { about, clock, DAY, dayFull, type Entry, type Extreme, extremes, HOUR, metres, MIN, type Point, relDay, seaTime, series, type Span, spansAbove, startOfDay, type Surge, wallClock } from './engine.ts'
 import { type Gauge, gaugeFix } from './gauge.ts'
 import { type Rain, rainLift } from './rain.ts'
-import { ADDED, EVENT, LATER_CM, LATEST, MAIN, MAIN_DOOR, OLD_MAIN, PRESET, READ_CM, ROUGH_CM, WAS_UP } from './school.ts'
+import { ADDED, EVENT, LATER_CM, LATEST, MAIN, MAIN_DOOR, OLD_MAIN, PRESET, READ_CM, RENAMED, ROUGH_CM, WAS_UP } from './school.ts'
 import { bodyWord, depthCm, highest, type Risk, riskOf, wordOf } from './status.ts'
 
 /**
@@ -209,9 +209,9 @@ export function fromHash(hash: string): Pick<View, 'limit' | 'lag' | 'places'> |
 /** จุดตั้งต้นที่เก็บไว้ในเครื่องหรือในลิงก์ก่อนแก้ตามกล้อง 14:47 และ 15:26 น. ใช้ความสูงใหม่และเติมจุดที่ครูบอกเพิ่ม จุดที่คนตั้งเองไม่แตะ */
 export function renewed(places: Place[]) {
   const stale = (p: Place) => Boolean(WAS_UP[p.name]?.includes(p.up))
-  const now = places.map((p) => (stale(p) ? PRESET.places.find((q) => q.name === p.name)! : p))
+  const now = places.map((p) => (stale(p) ? PRESET.places.find((q) => q.name === (RENAMED[p.name] ?? p.name))! : p))
   const none = (names: string[]) => !now.some((p) => names.includes(p.name))
-  const add = [...(now.some((p) => p.name in WAS_UP) && none(ADDED) ? ADDED : []), ...(places.some(stale) && none(LATEST) ? LATEST : [])]
+  const add = [...(now.some((p) => p.name in WAS_UP) && none(ADDED) ? ADDED : []), ...(places.some(stale) ? LATEST.filter((n) => none([n])) : [])]
   return sortPlaces(add.length ? [...PRESET.places.filter((p) => add.includes(p.name)), ...now].slice(0, MAX_PLACES) : now)
 }
 

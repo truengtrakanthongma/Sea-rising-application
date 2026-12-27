@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, levelAt, MIN, monthStart, riseLag, seaDuring, seaTime, series, spansAbove, startOfDay, surgeLevel } from '../app/src/engine.ts'
-import { cmText, compute, deepAt, doorText, floodSpans, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, renewed, schoolSeries, summary, toFace, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
+import { cmText, compute, deepAt, doorText, floodSpans, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, type Place, placeFloods, renewed, schoolSeries, summary, toFace, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
 import { atSchool, GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
 import { parseHeader } from '../app/src/noaa.ts'
-import { ADDED, EVENT, EVENT_PLACES, LATEST, MAIN, OLD_MAIN, PRESET, WAS_UP } from '../app/src/school.ts'
+import { ADDED, EVENT, EVENT_PLACES, LATEST, MAIN, OLD_MAIN, PRESET, RENAMED, WAS_UP } from '../app/src/school.ts'
 import { bodyWord, depthCm } from '../app/src/status.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
@@ -97,7 +97,6 @@ test('ลิงก์แชร์: ส่งไปแล้วอ่านกล
   // ทุกจุดตั้งต้นต้องอยู่ครบในลิงก์ โดยเฉพาะจุดต่ำที่น้ำลึกที่สุด
   const all = { limit: 3.2, lag: PRESET.lag, places: PRESET.places }
   assert.deepEqual(fromHash(toHash(all)), all)
-  // เลื่อน 2 ซม. เพราะถ้าเลื่อน 1 ลานอาคาร 4 จะเท่ากับค่าเก่าพอดี
   const moved = { ...all, places: PRESET.places.map((p) => ({ ...p, up: p.up - 2 })) }
   assert.deepEqual(fromHash(toHash(moved)), moved)
   // ลิงก์รุ่นก่อนนับจากลานอาคาร 4 ซึ่งสูงกว่าหน้าอาคาร 2
@@ -208,7 +207,7 @@ test('ค่าตั้งต้นตรงกับที่ครูบอ�
   const pts = [-0.5, 0, -0.5].map((d, i) => ({ t: noon + i * 5 * HOUR, level: EVENT.peak + d }))
   const all = withMain(PRESET.places)
   const spots = placeFloods(pts, { limit: PRESET.limit, places: all }, floodSpans(pts, PRESET)[0])
-  const order = ['ที่ล้างจาน', 'หน้าห้องน้ำ', 'ทางเชื่อมโรงอาหาร', 'หน้าอาคาร 2', 'หน้าสหกรณ์', 'ทางเดินอาคาร 5', 'ใต้อาคาร 8', 'ลานอาคาร 4']
+  const order = ['ที่ล้างจาน', 'หน้าห้องน้ำ', 'ทางเชื่อมโรงอาหาร', 'หน้าอาคาร 2', 'หน้าสหกรณ์', 'ทางเดินอาคาร 5', 'ใต้อาคาร 8', 'ใต้อาคาร 4']
   // โรงจอดรถ โรงอาหาร และถนนข้างป่าโกงกางครูไม่ได้บอกลำดับ
   const told = (names: string[]) => names.filter((n) => order.includes(n))
   const wet = spots.filter((s) => s.wet)
@@ -261,9 +260,9 @@ test('วันที่ 26 ธ.ค. 2569: เวลาและความล�
 
 test('น้ำสูงสุดช้ากว่าทะเลเต็มที่ ขาขึ้นและขาลงช้าน้อยกว่า และเวลาทะเลเดินหน้าเสมอ', () => {
   const late = (s: string) => Math.round((fromInput(`2026-12-26T${s}`) - seaTime(fromInput(`2026-12-26T${s}`), 70)) / MIN)
-  assert.deepEqual([riseLag(70), ebbLag(70)], [60, 30])
-  assert.deepEqual(['08:00', '11:00', '13:15', '15:30', '20:00'].map(late), [riseLag(70), riseLag(70), 70, ebbLag(70), ebbLag(70)])
-  // สองชั่วโมงก่อนน้ำสูงสุดค่อย ๆ ช้าลง
+  assert.deepEqual([riseLag(70), ebbLag(70)], [62, 30])
+  assert.deepEqual(['08:00', '10:00', '13:15', '15:30', '20:00'].map(late), [riseLag(70), riseLag(70), 70, ebbLag(70), ebbLag(70)])
+  // สองชั่วโมงครึ่งก่อนน้ำสูงสุดค่อย ๆ ช้าลง
   assert.ok(late('12:06') > riseLag(70) && late('12:06') < 70)
   for (const lag of [0, 70, 360]) {
     let before = -Infinity
@@ -308,7 +307,7 @@ test('วันที่ 27 ธ.ค. 2569 10:54 น.: จุดที่มี�
   assert.ok(depth > 1 && depth < 6, `หน้าอาคาร 2 ลึก ${depth.toFixed(1)}`)
   assert.ok(cm('ที่ล้างจาน') > 10 && cm('ที่ล้างจาน') < 18)
   assert.ok(cm('หน้าห้องน้ำ') > 2 && cm('หน้าห้องน้ำ') < 14)
-  for (const dry of ['หน้าสหกรณ์', 'ทางเดินอาคาร 5', 'ใต้อาคาร 8', 'ลานอาคาร 4', 'โรงจอดรถ', 'ถนนข้างป่าโกงกาง']) assert.equal(deepAt(PRESET.places.find((p) => p.name === dry)!, depth), 0, dry)
+  for (const dry of ['หน้าสหกรณ์', 'ทางเดินอาคาร 5', 'ใต้อาคาร 8', 'ใต้อาคาร 4', 'ที่กั้นห้องอนุบาล', 'โรงจอดรถ', 'ถนนข้างป่าโกงกาง']) assert.equal(deepAt(PRESET.places.find((p) => p.name === dry)!, depth), 0, dry)
 })
 
 test('วันที่ 27 ธ.ค. 2569 11:36 น.: ความลึกตรงกับกล้องวงจรปิด 19 ตัว', () => {
@@ -323,20 +322,36 @@ test('วันที่ 27 ธ.ค. 2569 11:36 น.: ความลึกต�
   // น้ำเพิ่งล้นเข้าพื้นโรงอาหาร และเสมอสันอาคาร 5
   assert.ok(Math.abs(cm('โรงอาหาร')) < 1.5)
   assert.ok(Math.abs(depth - gate(PRESET.places.find((p) => p.name === 'ทางเดินอาคาร 5')!)) < 2)
-  // ยังแห้ง: ลานอาคาร 4 ถนนข้างป่าโกงกาง พื้นห้องน้ำ และพื้นหน้าห้องสหกรณ์
-  assert.ok(cm('ลานอาคาร 4') < 0 && cm('ถนนข้างป่าโกงกาง') < 0)
+  // ยังแห้ง: ใต้อาคาร 4 ที่กั้นห้องอนุบาล ถนนข้างป่าโกงกาง พื้นห้องน้ำ และพื้นหน้าห้องสหกรณ์
+  assert.ok(cm('ใต้อาคาร 4') < 0 && cm('ที่กั้นห้องอนุบาล') < 0 && cm('ถนนข้างป่าโกงกาง') < 0)
   for (const name of ['หน้าห้องน้ำ', 'หน้าสหกรณ์']) assert.ok(cm(name) < PRESET.places.find((p) => p.name === name)!.door!)
 })
 
+test('วันที่ 27 ธ.ค. 2569 11:53 น.: ใต้อาคาร 4 เพิ่งถึงขอบพื้น และที่กั้นห้องอนุบาลยังพ้นน้ำ', () => {
+  const depth = (s: string) => {
+    const at = fromInput(`2026-12-27T${s}`)
+    return (schoolSeries({ wind: SUNDAY, rain: null, gauge: null, lag: PRESET.lag }, at, at + 10 * MIN)[0].level - PRESET.limit) * 100
+  }
+  const up = (name: string) => PRESET.places.find((p) => p.name === name)!.up
+  // น้ำขึ้นจาก 11:36 น. ราว 3 ซม. จากราว 21 ซม.
+  assert.ok(depth('11:53') > 23 && depth('11:53') < 26, `หน้าอาคาร 2 ลึก ${depth('11:53').toFixed(1)}`)
+  assert.ok(Math.abs(depth('11:53') - up('ใต้อาคาร 4')) < 2)
+  assert.ok(depth('11:53') < up('ที่กั้นห้องอนุบาล') && depth('12:15') > up('ที่กั้นห้องอนุบาล'))
+})
+
 test('ความสูงพื้นชุดก่อนที่เก็บไว้ในเครื่องหรือในลิงก์ เปลี่ยนเป็นชุดใหม่ จุดที่คนตั้งเองไม่แตะ', () => {
-  // ชุดแรกไม่มีที่ล้างจาน หน้าห้องน้ำ ทางเชื่อม และโรงอาหาร ต้องเติมให้ครบ
+  // ชุดแรกไม่มีที่ล้างจาน หน้าห้องน้ำ ทางเชื่อม โรงอาหาร และที่กั้นห้องอนุบาล ต้องเติมให้ครบ
   const added = [...ADDED, ...LATEST]
-  const first = PRESET.places.filter((p) => !added.includes(p.name)).map((p) => ({ name: p.name, up: WAS_UP[p.name][0] }))
+  const oldName = (name: string) => Object.keys(RENAMED).find((n) => RENAMED[n] === name) ?? name
+  const was = (p: Place, i: number) => ({ name: oldName(p.name), up: WAS_UP[oldName(p.name)].at(i)! })
+  const first = PRESET.places.filter((p) => !added.includes(p.name)).map((p) => was(p, 0))
   assert.equal(first.length + added.length, PRESET.places.length)
   assert.deepEqual(renewed(first), PRESET.places)
-  // ชุดก่อนกล้อง 27 ธ.ค. 11:36 น. ยังไม่มีโรงอาหาร
-  const second = PRESET.places.filter((p) => !LATEST.includes(p.name)).map((p) => (['ลานอาคาร 4', 'โรงจอดรถ', 'หน้าห้องน้ำ'].includes(p.name) ? { name: p.name, up: WAS_UP[p.name].at(-1)! } : p))
+  // ชุดก่อนกล้อง 27 ธ.ค. 11:36 น. ยังไม่มีโรงอาหาร ชุดถัดมามีแล้วแต่ยังไม่มีที่กั้นห้องอนุบาล
+  const second = PRESET.places.filter((p) => !LATEST.includes(p.name)).map((p) => (['ใต้อาคาร 4', 'โรงจอดรถ', 'หน้าห้องน้ำ'].includes(p.name) ? was(p, -1) : p))
   assert.deepEqual(renewed(second), PRESET.places)
+  const third = PRESET.places.filter((p) => p.name !== 'ที่กั้นห้องอนุบาล').map((p) => (p.name === 'ใต้อาคาร 4' ? was(p, -1) : p))
+  assert.deepEqual(renewed(third), PRESET.places)
   const own = [{ name: 'โรงอาหาร', up: 3 }, { name: 'โรงจอดรถ', up: 9 }]
   assert.deepEqual(renewed(own), [...PRESET.places.slice(0, ADDED.length), ...own])
   // รายการที่คนตั้งเองทั้งหมด หรือลบบางจุดออกจากชุดใหม่แล้ว ไม่เติมกลับ
