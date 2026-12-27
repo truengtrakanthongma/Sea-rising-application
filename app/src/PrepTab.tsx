@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { about, DAY, HOUR, relDay, startOfDay } from './engine.ts'
-import { compute, liftCm, NO_WIND, placeFloods, type View } from './forecast.ts'
-import { type Phase, PHASES, PHONES, TASKS } from './school.ts'
+import { compute, liftCm, NO_WIND, placeFloods, toFace, type View } from './forecast.ts'
+import { LIFT_NOW, type Phase, PHASES, PHONES, TASKS } from './school.ts'
 import { useLocalStorage } from './useLocalStorage.ts'
 
 /** ต้องทำอะไรก่อน ระหว่าง และหลังน้ำท่วม ติ๊กแล้วจำไว้เฉพาะรอบนั้น */
@@ -18,16 +18,21 @@ export default function PrepTab(v: View) {
   const [picked, setPicked] = useState<Phase | null>(null)
   const phase = picked ?? live
 
-  const target = { before: next, during: inside ?? next, after: inside ?? last ?? next }[phase]
+  // น้ำเข้าแล้วแต่ยังไม่สูงสุด ยังทันยกของหนีรอบนี้
+  const coming = toFace(floods, now)
+  const rising = coming && coming.start <= now ? coming : null
+  const target = { before: coming, during: inside ?? next, after: inside ?? last ?? next }[phase]
   const key = (id: string) => `${target ? startOfDay(target.peakT) : 0}:${id}`
   const tick = (id: string) => setDone(done.includes(key(id)) ? done.filter((x) => x !== key(id)) : [...done, key(id)].slice(-60))
-  const lift = liftCm(target, placeFloods(pts, v, target), v, blind)
-  const tasks = TASKS[phase]
+  const at = placeFloods(pts, v, target)
+  const lift = liftCm(target, at, v, blind)
+  const reach = at.filter((s) => s.wet && s.wet.start > now).sort((a, b) => a.wet!.start - b.wet!.start)[0]
+  const tasks = phase === 'during' && rising ? [LIFT_NOW, ...TASKS.during] : TASKS[phase]
   const count = tasks.filter((t) => done.includes(key(t.id))).length
 
   const lead = {
-    before: next ? `ทำให้เสร็จก่อน ${relDay(next.start, now)} ${about(next.start - HOUR)} น. น้ำน่าจะเข้าราว ${about(next.start)} น.` : blind ? `${NO_WIND} เตรียมไว้ก่อน` : spots.length ? `${title} ${detail}` : 'ใน 7 วันนี้น้ำไม่น่าเข้า ใช้เป็นรายการซ้อมได้',
-    during: inside ? `น้ำน่าจะลดหมดราว ${about(inside.end)} น.` : 'ใช้เมื่อน้ำเข้าโรงเรียนแล้ว',
+    before: rising ? `น้ำเริ่มเข้าแล้ว รีบทำตอนนี้ ${reach ? `น้ำจะถึง${reach.name}ราว ${about(reach.wet!.start)} น. ` : ''}สูงสุดราว ${about(rising.peakT)} น.` : next ? `ทำให้เสร็จก่อน ${relDay(next.start, now)} ${about(next.start - HOUR)} น. น้ำน่าจะเข้าราว ${about(next.start)} น.` : blind ? `${NO_WIND} เตรียมไว้ก่อน` : spots.length ? `${title} ${detail}` : 'ใน 7 วันนี้น้ำไม่น่าเข้า ใช้เป็นรายการซ้อมได้',
+    during: inside ? `${rising ? `น้ำยังขึ้นถึงราว ${about(rising.peakT)} น. แล้ว` : 'น้ำ'}น่าจะลดหมดราว ${about(inside.end)} น.` : 'ใช้เมื่อน้ำเข้าโรงเรียนแล้ว',
     after: next ? `น้ำจะมาอีก ${relDay(next.start, now)} ราว ${about(next.start)} น. อย่าเพิ่งเปิดไฟชั้นล่าง` : 'ทำเมื่อน้ำข้างนอกลดแล้ว',
   }[phase]
 

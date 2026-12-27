@@ -160,6 +160,9 @@ export const lowFloods = (pts: Point[], v: Pick<View, 'limit' | 'places'>, day: 
 export const windCould = (x: Extreme, { wind, limit, lag }: Pick<View, 'wind' | 'limit' | 'lag'>) =>
   x.level <= limit && x.level > limit - WIND_MAX && !(wind && wind.points[wind.points.length - 1].t >= x.t - lag * MIN)
 
+/** น้ำรอบที่ต้องเตรียมรับ: รอบนี้จนกว่าจะสูงสุด หลังจากนั้นคือรอบถัดไป (ภายใน 7 วัน) */
+export const toFace = (floods: Span[], now: number) => floods.find((s) => s.peakT > now && s.start < now + 7 * DAY) ?? null
+
 /** ควรยกของสูงกี่ ซม. ในน้ำรอบนี้: จุดที่ลึกที่สุด เผื่อค่าคลาดเคลื่อน ฝน และคลื่น blind = ไม่มีข้อมูลลม ต้องเผื่อลมด้วย */
 export function liftCm(flood: Span | null, spots: ReturnType<typeof placeFloods>, { limit }: Pick<View, 'limit'>, blind = false) {
   const deepest = Math.max(0, flood ? depthCm(flood, limit) : 0, ...spots.map((s) => (s.yard ? 0 : s.wet?.cm ?? 0)))
@@ -256,8 +259,9 @@ export const roundText = (f: Span, { now, limit, rough }: Pick<View, 'now' | 'li
 /** ข้อความสำหรับส่งต่อใน LINE */
 export function summary(v: View) {
   const { title, steps, spots, legs, flood, later, pts, blind } = compute(v)
-  // น้ำกำลังลดแล้ว คนอยากรู้รอบหน้ามากกว่า
-  const list = later && flood && v.now > flood.peakT ? placeFloods(pts, { limit: v.limit, places: withMain(v.places) }, later) : spots
+  // น้ำกำลังลดแล้ว คนอยากรู้รอบหน้ามากกว่า แต่ถ้ายังขึ้นอยู่ ต้องยกของให้พ้นรอบนี้ก่อน
+  const past = later && flood && v.now > flood.peakT ? later : null
+  const list = past ? placeFloods(pts, { limit: v.limit, places: withMain(v.places) }, past) : spots
   const dry = list.filter((s) => !s.wet).map((s) => s.name)
   const each = [
     ...list.filter((s) => s.wet).map((s) => `• ${s.name} ลึกสุดราว ${cmText(s.wet!.cm, v.rough, isLater(s.wet!.start, v.now))} ซม. (${about(s.wet!.start)}–${about(s.wet!.end)} น.)${held(s) ? ' แล้วน้ำขัง' : ''}${s.door && s.wet!.start > v.now ? ` ${doorText(s, s.wet!.cm, v.rough, isLater(s.wet!.start, v.now))}` : ''}`),
@@ -277,7 +281,7 @@ export function summary(v: View) {
     ...(blind ? ['ตอนนี้ไม่มีข้อมูลลม น้ำจริงอาจสูงกว่านี้ได้ถึง 35 ซม.', ''] : []),
     'น้ำขึ้นเมื่อไหร่ ลงเมื่อไหร่',
     ...legs.slice(0, 3).map((l) => `• น้ำ${l.up ? 'ขึ้น' : 'ลง'} ${at(l.from)} ถึง ${at(l.to)}`),
-    ...(flood ? ['', `ก่อนน้ำมา: ยกของสูงอย่างน้อย ${liftCm(later ?? flood, later ? placeFloods(pts, v, later) : spots, v, blind)} ซม. และตัดไฟชั้นล่าง`, 'ตอนน้ำท่วม: ให้เด็กอยู่นอกน้ำ ขอความช่วยเหลือโทร 1784'] : []),
+    ...(flood ? ['', `ก่อนน้ำมา: ยกของสูงอย่างน้อย ${liftCm(past ?? flood, list, v, blind)} ซม. และตัดไฟชั้นล่าง`, 'ตอนน้ำท่วม: ให้เด็กอยู่นอกน้ำ ขอความช่วยเหลือโทร 1784'] : []),
     '',
     v.rain ? 'เป็นค่าคาดการณ์ รวมฝนตามพยากรณ์แล้ว ถ้าตกหนักกว่านั้น น้ำจะสูงกว่านี้' : 'เป็นค่าคาดการณ์ ยังไม่รวมฝน ถ้าฝนตกหนัก น้ำจะสูงกว่านี้',
   ].join('\n')

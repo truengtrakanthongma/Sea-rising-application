@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, levelAt, MIN, monthStart, seaDuring, seaTime, series, spansAbove, startOfDay, surgeLevel } from '../app/src/engine.ts'
-import { cmText, compute, deepAt, doorText, floodSpans, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, renewed, schoolSeries, summary, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
+import { cmText, compute, deepAt, doorText, floodSpans, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, placeFloods, renewed, schoolSeries, summary, toFace, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
 import { atSchool, GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
@@ -380,6 +380,22 @@ test('น้ำเกือบถึง: บอกเวลาและจุด
   assert.match(low.detail, /^ที่ล้างจาน, หน้าห้องน้ำ, ทางเชื่อมโรงอาหาร ราว /)
   // ไม่มีจุดต่ำ คิดจากหน้าอาคาร 2 เหมือนเดิม
   assert.match(compute({ ...v, places: [], limit: top + 0.02 }).detail, /ตรงหน้าอาคาร 2$/)
+})
+
+test('น้ำยังขึ้นอยู่: ต้องยกของให้พ้นรอบนี้ก่อน พ้นเวลาสูงสุดแล้วจึงเตรียมรอบถัดไป', () => {
+  const day = fromInput('2026-12-27T00:00')
+  const wind = { cycle: day, points: [{ t: day - 2 * DAY, level: 0.42 }, { t: day + 2 * DAY, level: 0.3 }, { t: day + 8 * DAY, level: 0.3 }] }
+  const v = { now: day + 9 * HOUR, wind, rain: null, gauge: null, ...PRESET }
+  const { pts, floods } = compute(v)
+  const [today, tomorrow] = floods.filter((s) => s.peakT > day)
+  const need = (f: typeof today) => liftCm(f, placeFloods(pts, v, f), v)
+  assert.ok(need(today) > need(tomorrow))
+  const said = (now: number) => Number(/ยกของสูงอย่างน้อย (\d+) ซม/.exec(summary({ ...v, now }))![1])
+  for (const [t, f] of [[today.start - HOUR, today], [today.start + HOUR / 2, today], [today.peakT + HOUR / 2, tomorrow]] as const) {
+    assert.deepEqual(toFace(floods, t), f)
+    assert.equal(said(t), need(f))
+  }
+  assert.equal(toFace([], v.now), null)
 })
 
 test('น้ำเริ่มเข้าและลดหมด นับจากจุดแรกที่มีน้ำ ไม่ใช่แค่หน้าอาคาร 2', () => {
