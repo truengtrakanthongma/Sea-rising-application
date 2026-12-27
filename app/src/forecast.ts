@@ -1,6 +1,6 @@
 /** สรุปพยากรณ์เป็นคำตอบเดียว: จะเกิดอะไร กี่โมง */
 import { SCHOOL_NAME } from './constants.ts'
-import { about, clock, DAY, dayFull, type Entry, type Extreme, extremes, HOUR, metres, MIN, type Point, relDay, seaTime, series, type Span, spansAbove, startOfDay, type Surge, wallClock } from './engine.ts'
+import { about, clock, DAY, dayFull, type Entry, type Extreme, extremes, HOUR, metres, MIN, type Point, relDay, seaTime, series, type Span, spansAbove, spreadOut, startOfDay, type Surge, wallClock } from './engine.ts'
 import { type Gauge, gaugeFix } from './gauge.ts'
 import { type Rain, rainLift } from './rain.ts'
 import { ADDED, EVENT, LATER_CM, LATEST, MAIN, MAIN_DOOR, OLD_MAIN, PRESET, READ_CM, RENAMED, ROUGH_CM, WAS_UP } from './school.ts'
@@ -64,7 +64,7 @@ const STEP = 10 * MIN
 /** short = คำบนปุ่ม */
 type Step = { t: number; text: string; short: string; note?: string }
 
-/** น้ำที่โรงเรียนตามเวลาจริงที่โรงเรียน ทุก 10 นาที = ทะเลตอนที่ seaTime บอก + น้ำฝนที่ยังระบายไม่หมด แล้วปรับตามเครื่องวัดจริง (เมตร) */
+/** น้ำที่โรงเรียนตามเวลาจริงที่โรงเรียน ทุก 10 นาที = ทะเลตอนที่ seaTime บอก + น้ำฝนที่ยังระบายไม่หมด ปรับตามเครื่องวัดจริง แล้วหักส่วนที่แผ่ออกไปทั่วพื้นที่ (เมตร) */
 export function schoolSeries({ wind, rain, gauge, lag }: Pick<View, 'wind' | 'rain' | 'gauge' | 'lag'>, start: number, end: number): Point[] {
   const lift = rainLift(rain, lag)
   const fix = gaugeFix(gauge, wind, lag)
@@ -73,7 +73,8 @@ export function schoolSeries({ wind, rain, gauge, lag }: Pick<View, 'wind' | 'ra
     const t = start + n * STEP
     const k = (seaTime(t, lag) - sea[0].t) / STEP
     const [a, b] = [sea[Math.floor(k)], sea[Math.floor(k) + 1]]
-    return { t, level: a.level + (b.level - a.level) * (k % 1) + lift(t).mid / 100 + fix(t) }
+    const level = a.level + (b.level - a.level) * (k % 1) + lift(t).mid / 100 + fix(t)
+    return { t, level: level - spreadOut(level) }
   })
 }
 
@@ -206,12 +207,13 @@ export function fromHash(hash: string): Pick<View, 'limit' | 'lag' | 'places'> |
   return { limit, lag, places: renewed(good.slice(0, MAX_PLACES)) }
 }
 
-/** จุดตั้งต้นที่เก็บไว้ในเครื่องหรือในลิงก์ก่อนแก้ตามกล้อง 14:47 และ 15:26 น. ใช้ความสูงใหม่และเติมจุดที่ครูบอกเพิ่ม จุดที่คนตั้งเองไม่แตะ */
+/** จุดตั้งต้นที่เก็บไว้ในเครื่องหรือในลิงก์ก่อนแก้ตามกล้อง ใช้ความสูงใหม่และเติมจุดที่ครูบอกเพิ่ม จุดที่คนตั้งเองไม่แตะ */
 export function renewed(places: Place[]) {
   const stale = (p: Place) => Boolean(WAS_UP[p.name]?.includes(p.up))
   const now = places.map((p) => (stale(p) ? PRESET.places.find((q) => q.name === (RENAMED[p.name] ?? p.name))! : p))
   const none = (names: string[]) => !now.some((p) => names.includes(p.name))
-  const add = [...(now.some((p) => p.name in WAS_UP) && none(ADDED) ? ADDED : []), ...(places.some(stale) ? LATEST.filter((n) => none([n])) : [])]
+  // จุดที่เพิ่มทีหลังบอกไม่ได้ว่ารายการนี้มาจากชุดแรก
+  const add = [...(now.some((p) => p.name in WAS_UP && !LATEST.includes(p.name)) && none(ADDED) ? ADDED : []), ...(places.some(stale) ? LATEST.filter((n) => none([n])) : [])]
   return sortPlaces(add.length ? [...PRESET.places.filter((p) => add.includes(p.name)), ...now].slice(0, MAX_PLACES) : now)
 }
 

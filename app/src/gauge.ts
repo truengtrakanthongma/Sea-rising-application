@@ -8,7 +8,7 @@
  * ปลายคลองขึ้นลงตามทะเล เทียบ 29 วันที่ไม่มีน้ำหลาก (24 พ.ย.–26 ธ.ค. 2569) แล้วช้ากว่าทะเลราว 70 นาทีเหมือนที่โรงเรียน
  * และต่ำกว่าระดับที่แอปคำนวณคงที่ 0.56 ม. เพราะใช้ศูนย์วัดคนละแบบ ส่วนที่ต่างจากนี้คือสิ่งที่พยากรณ์พลาดไป
  */
-import { DAY, HOUR, levelAt, MIN, type Point, seaTime, type Surge } from './engine.ts'
+import { DAY, HOUR, levelAt, MIN, type Point, seaTime, spreadOut, type Surge } from './engine.ts'
 
 export const GAUGE = { id: 845, name: 'คลองสวี', zero: 0.56, lag: 70 }
 /** ทะเลต่ำกว่านี้ (เมตร) น้ำในคลองลงไม่สุดตามทะเล เทียบไม่ได้ */
@@ -48,7 +48,8 @@ export const atSchool = (points: Point[], wind: Surge | null, lag: number): Poin
   const t = p.t + (lag - GAUGE.lag) * MIN
   const [sea, late] = [seaTime(t, lag), t - lag * MIN]
   const w = wind && late >= wind.points[0].t ? wind : null
-  return { t, level: p.level + GAUGE.zero + (sea === late ? 0 : levelAt(sea, w) - levelAt(late, w)) }
+  const level = p.level + GAUGE.zero + (sea === late ? 0 : levelAt(sea, w) - levelAt(late, w))
+  return { t, level: level - spreadOut(level) }
 })
 
 /** น้ำจริงต่างจากที่คำนวณไว้เท่าไหร่ (เมตร) เฉลี่ยรอบละ 40 นาที ใช้เฉพาะตอนที่เทียบได้ */

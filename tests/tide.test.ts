@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, levelAt, MIN, monthStart, riseLag, seaDuring, seaTime, series, spansAbove, startOfDay, surgeLevel } from '../app/src/engine.ts'
-import { cmText, compute, deepAt, doorText, floodSpans, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, type Place, placeFloods, renewed, schoolSeries, summary, toFace, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
+import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, levelAt, MIN, monthStart, riseLag, seaDuring, seaTime, series, spansAbove, spreadOut, startOfDay, surgeLevel, wideCm } from '../app/src/engine.ts'
+import { cmText, compute, deepAt, doorText, floodSpans, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, type Place, placeFloods, renewed, schoolSeries, sortPlaces, summary, toFace, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
 import { atSchool, GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
@@ -97,7 +97,7 @@ test('ลิงก์แชร์: ส่งไปแล้วอ่านกล
   // ทุกจุดตั้งต้นต้องอยู่ครบในลิงก์ โดยเฉพาะจุดต่ำที่น้ำลึกที่สุด
   const all = { limit: 3.2, lag: PRESET.lag, places: PRESET.places }
   assert.deepEqual(fromHash(toHash(all)), all)
-  const moved = { ...all, places: PRESET.places.map((p) => ({ ...p, up: p.up - 2 })) }
+  const moved = { ...all, places: PRESET.places.map((p) => ({ ...p, up: p.up - 3 })) }
   assert.deepEqual(fromHash(toHash(moved)), moved)
   // ลิงก์รุ่นก่อนนับจากลานอาคาร 4 ซึ่งสูงกว่าหน้าอาคาร 2
   assert.deepEqual(fromHash('#t=3.24&lag=70&p=ก~5'), { limit: (324 - OLD_MAIN.up) / 100, lag: 70, places: PRESET.places })
@@ -319,11 +319,10 @@ test('วันที่ 27 ธ.ค. 2569 11:36 น.: ความลึกต�
   assert.ok(cm('หน้าสหกรณ์') > 7 && cm('หน้าสหกรณ์') < 10)
   assert.ok(cm('ใต้อาคาร 8') > 0 && cm('ใต้อาคาร 8') < 4)
   assert.ok(cm('โรงจอดรถ') > 1 && cm('โรงจอดรถ') < 5)
-  // น้ำเพิ่งล้นเข้าพื้นโรงอาหาร และเสมอสันอาคาร 5
-  assert.ok(Math.abs(cm('โรงอาหาร')) < 1.5)
+  // น้ำเสมอสันอาคาร 5
   assert.ok(Math.abs(depth - gate(PRESET.places.find((p) => p.name === 'ทางเดินอาคาร 5')!)) < 2)
-  // ยังแห้ง: ใต้อาคาร 4 ที่กั้นห้องอนุบาล ถนนข้างป่าโกงกาง พื้นห้องน้ำ และพื้นหน้าห้องสหกรณ์
-  assert.ok(cm('ใต้อาคาร 4') < 0 && cm('ที่กั้นห้องอนุบาล') < 0 && cm('ถนนข้างป่าโกงกาง') < 0)
+  // ยังแห้ง: ใต้อาคาร 4 ที่กั้นห้องอนุบาล ถนนข้างป่าโกงกาง โรงอาหารในแนวเสา พื้นห้องน้ำ และพื้นหน้าห้องสหกรณ์
+  assert.ok(['ใต้อาคาร 4', 'ที่กั้นห้องอนุบาล', 'ถนนข้างป่าโกงกาง', 'โรงอาหาร'].every((n) => cm(n) < 0))
   for (const name of ['หน้าห้องน้ำ', 'หน้าสหกรณ์']) assert.ok(cm(name) < PRESET.places.find((p) => p.name === name)!.door!)
 })
 
@@ -336,7 +335,33 @@ test('วันที่ 27 ธ.ค. 2569 11:53 น.: ใต้อาคาร 4
   // น้ำขึ้นจาก 11:36 น. ราว 3 ซม. จากราว 21 ซม.
   assert.ok(depth('11:53') > 23 && depth('11:53') < 26, `หน้าอาคาร 2 ลึก ${depth('11:53').toFixed(1)}`)
   assert.ok(Math.abs(depth('11:53') - up('ใต้อาคาร 4')) < 2)
-  assert.ok(depth('11:53') < up('ที่กั้นห้องอนุบาล') && depth('12:15') > up('ที่กั้นห้องอนุบาล'))
+  assert.ok(depth('11:53') < up('ที่กั้นห้องอนุบาล'))
+})
+
+test('วันที่ 27 ธ.ค. 2569 13:37 น.: น้ำแผ่ทั่วพื้นที่แล้วขึ้นช้าลง ตรงกับกล้องวงจรปิด 17 ตัว', () => {
+  const at = (s: string) => fromInput(`2026-12-27T${s}`)
+  const pts = schoolSeries({ wind: SUNDAY, rain: null, gauge: null, lag: PRESET.lag }, at('08:00'), at('20:00'))
+  const depth = (pts.find((p) => p.t >= at('13:37'))!.level - PRESET.limit) * 100
+  const cm = (name: string) => depth - PRESET.places.find((p) => p.name === name)!.up
+  // บัวผนังลานสีแดงจมมิดพอดี ลานสูงกว่าพื้นดิน 18 ซม. บัวสูงราว 10 ซม.
+  assert.ok(depth > 26.5 && depth < 29.5, `หน้าอาคาร 2 ลึก ${depth.toFixed(1)}`)
+  assert.ok(cm('ใต้อาคาร 4') > 1.5 && cm('ใต้อาคาร 4') < 5)
+  // ที่กั้นห้องอนุบาลน้ำเกือบเสมอขอบบน โรงอาหารในแนวเสากับกลางถนนข้างป่าโกงกางยังแห้ง
+  assert.ok(Math.abs(cm('ที่กั้นห้องอนุบาล')) < 1.5)
+  for (const dry of ['โรงอาหาร', 'ถนนข้างป่าโกงกาง']) assert.equal(deepAt(PRESET.places.find((p) => p.name === dry)!, depth), 0, dry)
+  // สูงกว่าวันก่อนไม่กี่ ซม.
+  const top = spansAbove(pts, PRESET.limit)[0].peak - EVENT.peak
+  assert.ok(top > 0.01 && top < 0.06, `ต่างจากวันก่อน ${top.toFixed(3)}`)
+})
+
+test('น้ำแผ่ออกทั่วพื้นที่: ไม่กระทบน้ำต่ำ น้ำที่สูงกว่ายังสูงกว่าเสมอ และหักไม่เกินที่เคยเห็นจริง', () => {
+  assert.deepEqual([wideCm(PRESET.limit), spreadOut(3.2), spreadOut(3.33)], [24, 0, 0])
+  let before = -Infinity
+  for (let level = 3; level < 5; level += 0.01) {
+    const real = level - spreadOut(level)
+    assert.ok(real > before && level - real <= 0.12 + 1e-9, level.toFixed(2))
+    before = real
+  }
 })
 
 test('ความสูงพื้นชุดก่อนที่เก็บไว้ในเครื่องหรือในลิงก์ เปลี่ยนเป็นชุดใหม่ จุดที่คนตั้งเองไม่แตะ', () => {
@@ -352,6 +377,10 @@ test('ความสูงพื้นชุดก่อนที่เก็�
   assert.deepEqual(renewed(second), PRESET.places)
   const third = PRESET.places.filter((p) => p.name !== 'ที่กั้นห้องอนุบาล').map((p) => (p.name === 'ใต้อาคาร 4' ? was(p, -1) : p))
   assert.deepEqual(renewed(third), PRESET.places)
+  // ชุดก่อนกล้อง 27 ธ.ค. 13:37 น. บอกว่าโรงอาหารและถนนข้างป่าโกงกางต่ำกว่าจริง
+  const fourth = sortPlaces(PRESET.places.map((p) => (['โรงอาหาร', 'ถนนข้างป่าโกงกาง'].includes(p.name) ? was(p, -1) : p)))
+  assert.deepEqual(fourth.map((p) => p.name).slice(-4), ['โรงอาหาร', 'ใต้อาคาร 4', 'ที่กั้นห้องอนุบาล', 'ถนนข้างป่าโกงกาง'])
+  assert.deepEqual(renewed(fourth), PRESET.places)
   const own = [{ name: 'โรงอาหาร', up: 3 }, { name: 'โรงจอดรถ', up: 9 }]
   assert.deepEqual(renewed(own), [...PRESET.places.slice(0, ADDED.length), ...own])
   // รายการที่คนตั้งเองทั้งหมด หรือลบบางจุดออกจากชุดใหม่แล้ว ไม่เติมกลับ

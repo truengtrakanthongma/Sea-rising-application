@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { about, clock, DAY, dayFull, dayShort, departureAt, DOW_SHORT, ebbLag, HOUR, levelAt, metres, MIN, relDay, riseLag, seasonAt, seaTime, type Span, startOfDay, thaiDate, thaiDow, tideAt } from './engine.ts'
+import { about, clock, DAY, dayFull, dayShort, departureAt, DOW_SHORT, ebbLag, HOUR, levelAt, metres, MIN, relDay, riseLag, seasonAt, seaTime, type Span, spreadOut, startOfDay, thaiDate, thaiDow, tideAt, wideCm } from './engine.ts'
 import { cmText, compute, firstIn, gate, lasting, LOW_ONLY, lowFloods, NO_WIND, placeFloods, schoolSeries, versus, type View, withMain } from './forecast.ts'
 import { WIND_GAIN } from './constants.ts'
 import { GAUGE, gaugeFix } from './gauge.ts'
@@ -35,7 +35,8 @@ export default function DetailTab(v: View & { waiting: boolean }) {
     const sea = seaTime(t, lag)
     const season = seasonAt(sea)
     const p = { tide: tideAt(sea), season, wind: departureAt(sea, wind, season), rain: lift(t).mid / 100, fix: fix(t) }
-    return { ...p, sea: p.tide + p.season + p.wind, all: p.tide + p.season + p.wind + p.rain + p.fix }
+    const raw = p.tide + p.season + p.wind + p.rain + p.fix
+    return { ...p, spread: -spreadOut(raw), all: raw - spreadOut(raw) }
   }
   const here = parts(now)
   const lows = useMemo(() => (blind ? [] : Array.from({ length: 7 }, (_, i) => today + i * DAY).filter((d) => !floods.some((f) => startOfDay(f.peakT) === d)).map((d) => ({ d, spots: lowFloods(pts, { limit, places }, d) })).filter((x) => x.spots.length)), [blind, today, floods, pts, limit, places])
@@ -62,6 +63,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
           <tr><th scope="row">ลมและความกดอากาศ</th><td>{wind ? signed(p.wind) : 'ไม่มีข้อมูล'}</td></tr>
           <tr><th scope="row">ฝนที่ยังระบายไม่หมด</th><td>{rain ? signed(p.rain) : 'ไม่มีข้อมูล'}</td></tr>
           <tr><th scope="row">ปรับตามเครื่องวัด{GAUGE.name}</th><td>{gauge ? signed(p.fix) : 'ไม่มีข้อมูล'}</td></tr>
+          {p.spread <= -0.005 && <tr><th scope="row">น้ำแผ่ออกไปทั่วพื้นที่</th><td>{signed(p.spread)}</td></tr>}
           <tr className="total"><th scope="row">น้ำสูงสุดที่โรงเรียน</th><td>{metres(p.all)}</td></tr>
           <tr><th scope="row">หักระดับพื้น{MAIN}</th><td>−{limit.toFixed(2)}</td></tr>
           <tr className="total"><th scope="row">ลึก (เมตร)</th><td>{metres(p.all - limit)}</td></tr>
@@ -212,6 +214,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
           <Row name="ที่มาของค่า">{rough ? 'ลำดับจากครู ความลึกกะจากภาพ 26 และ 27 ธ.ค.' : 'วัดจริงที่โรงเรียน'}</Row>
           <Row name={`น้ำเข้า${MAIN} เมื่อน้ำสูง`} note={`นับจากพื้นดินหน้าอาคาร ลานสีแดงหน้าห้องสูงกว่าราว ${MAIN_PATH} ซม. น้ำเข้าห้องเมื่อลึกราว ${MAIN_DOOR} ซม.`}>{metres(limit)} ม.</Row>
           <Row name="น้ำขึ้นช้ากว่าทะเล" note="เทียบจากกล้องวงจรปิด 27 ธ.ค. เวลา 10:54 11:36 และ 11:53 น.">ราว {riseLag(lag)} นาที</Row>
+          <Row name={`หน้าอาคาร 2 ลึกเกิน ${wideCm(limit)} ซม. แล้วขึ้นช้าลง`} note="น้ำแผ่เข้าใต้อาคารและข้ามถนน ทะเลขึ้น 4 ซม. น้ำในโรงเรียนขึ้นราว 1 ซม. เทียบจากกล้องวงจรปิด 27 ธ.ค. เวลา 11:53 กับ 13:37 น.">เหลือ 1 ใน 4</Row>
           <Row name="น้ำสูงสุดช้ากว่าทะเล" note="ครูบอกว่า 26 ธ.ค. น้ำยังขึ้นตอน 13:08 และเริ่มลดก่อน 13:28 น.">{lag} นาที</Row>
           <Row name="น้ำลดช้ากว่าทะเล" note="เทียบจากกล้องวงจรปิด 26 ธ.ค. เวลา 13:37 กับ 14:46 น.">ราว {ebbLag(lag)} นาที</Row>
           <Row name="ฝน 10 มม. ทำให้น้ำสูงขึ้น" note="เฉพาะตอนทะเลหนุนจนน้ำระบายไม่ออก">{RAIN_CM_PER_10MM} ซม.</Row>

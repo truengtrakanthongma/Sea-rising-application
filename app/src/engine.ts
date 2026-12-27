@@ -135,6 +135,19 @@ export function seaTime(t: number, lagMin: number): number {
   return t - lag * (1 - (1 - EBB) * Math.min(fast, 1 - back) - (1 - RISE) * rise)
 }
 
+/**
+ * น้ำที่โรงเรียนสูงถึงเท่านี้ (เมตร = 24 ซม. ที่หน้าอาคาร 2) แล้วแผ่เข้าใต้อาคาร 4 และข้ามถนน จึงขึ้นช้าลงมาก เหลือส่วนนี้ของที่ทะเลขึ้น
+ * กล้องวงจรปิด 27 ธ.ค. 2569: ทะเลขึ้นอีกราว 14 ซม. ระหว่าง 11:53 ถึง 13:37 น. แต่หน้าอาคาร 2 ขึ้นแค่จากราว 24 เป็น 28 ซม.
+ */
+const WIDE = 3.33
+const WIDE_SHARE = 0.25
+/** หักไม่เกินที่เคยเห็นจริง (เมตร) ถ้าทะเลสูงกว่าวันนั้นมาก ยังไม่รู้ว่าน้ำจะแผ่ออกได้อีกไหม จึงบอกสูงไว้ก่อน */
+const WIDE_MAX = 0.12
+/** น้ำที่โรงเรียนต่ำกว่าระดับที่คิดจากทะเลเท่าไหร่ เพราะแผ่ออกไปทั่วพื้นที่ */
+export const spreadOut = (level: number) => Math.min(WIDE_MAX, (1 - WIDE_SHARE) * Math.max(0, level - WIDE))
+/** ความลึกที่หน้าอาคาร 2 ซึ่งน้ำเริ่มแผ่ออก (ซม.) */
+export const wideCm = (limit: number) => Math.round((WIDE - limit) * 100)
+
 /** ช่วงเวลาที่น้ำสูงกว่าระดับที่กำหนด */
 export function spansAbove(pts: Point[], limit: number): Span[] {
   const out: Span[] = []
@@ -167,7 +180,8 @@ export type Entry = { id: string; t: number; depth: number; base?: string; note:
 export const seaDuring = (e: Entry, lagMin: number) => {
   const t = seaTime(e.t, lagMin)
   const s = seasonAt(t)
-  return tideAt(t) + s + (e.wind === null ? 0 : anomaly(e.wind, s)) + ((e.rain ?? 0) + (e.gauge ?? 0)) / 100
+  const level = tideAt(t) + s + (e.wind === null ? 0 : anomaly(e.wind, s)) + ((e.rain ?? 0) + (e.gauge ?? 0)) / 100
+  return level - spreadOut(level)
 }
 
 /** ค่ากลางของทุกบันทึก และครึ่งหนึ่งของช่วงที่บันทึกต่างกัน (เมตร) */
