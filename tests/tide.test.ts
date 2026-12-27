@@ -168,9 +168,13 @@ test('เครื่องวัดจริง: ปรับระดับใ
   assert.ok(fix(0.05)(at + 2 * HOUR) < 0.03 && fix(0.05)(at + 2 * HOUR) > 0.025)
   assert.ok(Math.abs(fix(0.05)(at + DAY) - 0.02) < 0.001)
   near(fix(0.05)(at + 5 * DAY), 0)
-  // น้ำหลากจากต้นคลองปรับขึ้นได้ไม่เกิน 20 ซม. น้ำในคลองต่ำกว่าที่คำนวณไม่ปรับลง เพราะบอกต่ำไปอันตรายกว่า
-  near(fix(0.8)(at), 0.2)
-  assert.deepEqual([fix(-0.05)(at), fix(-0.25)(at), fix(-0.6)(at), gaugeFix(null, null, 70)(at)], [0, 0, 0, 0])
+  // น้ำหลากจากต้นคลองปรับขึ้นได้ไม่เกิน 20 ซม.   near(fix(0.8)(at), 0.2)
+  // น้ำสูงสุดในคลองต่ำกว่าที่คำนวณ ปรับลงเฉพาะส่วนที่เกิน 3 ซม. ไม่เกิน 12 ซม. ต่ำผิดปกติถือว่าเครื่องเสีย ไม่ปรับ
+  near(fix(-0.05)(at), -0.02)
+  near(fix(-0.25)(at), -0.12)
+  assert.deepEqual([fix(-0.02)(at), fix(-0.6)(at), gaugeFix(null, null, 70)(at)], [0, 0, 0])
+  // ขาขึ้นยังไม่ปรับลง และไม่ส่งต่อถึงรอบน้ำของวันถัดไป เพราะบอกต่ำไปอันตรายกว่า
+  for (const t of [at - 2 * HOUR, at + DAY]) near(fix(-0.25)(t), 0)
   assert.deepEqual([0.8, 0.05, -0.05, -0.6].map((off) => reading(made(off), null).miss?.cm ?? null), [80, 5, -5, null])
   // ก่อนมีค่าแรก ค่อย ๆ เข้าหา ไม่กระโดด
   near(fix(0.06)(at - 2.5 * HOUR), 0.03)
@@ -356,6 +360,24 @@ test('วันที่ 27 ธ.ค. 2569 13:37 น.: น้ำแผ่ทั�
   const said = (s: string) => compute({ now: at(s), wind: SUNDAY, rain: null, gauge: null, ...PRESET })
   assert.deepEqual(['13:20', '13:55', '14:50'].map((s) => said(s).title), ['น้ำน่าจะเข้าโรงเรียนแล้ว', 'น้ำในโรงเรียนทรงตัว', 'น้ำในโรงเรียนกำลังลด'])
   assert.match(said('13:55').detail, /^น่าจะเริ่มลดราว 14:\d\d น\. และลดหมดทุกจุดราว 16:\d\d น\.$/)
+})
+
+test('วันที่ 27 ธ.ค. 2569 14:21 น.: ทะเลจริงต่ำกว่าที่คำนวณ เครื่องวัดช่วยปรับลงให้ใกล้กล้องวงจรปิด 18 ตัว', () => {
+  const at = (s: string) => fromInput(`2026-12-27T${s}`)
+  // ค่าจริงของคลองสวี ทุก 10 นาทีจาก 11:00 น.
+  const levels = [2.51, 2.54, 2.58, 2.59, 2.61, 2.65, 2.68, 2.7, 2.74, 2.75, 2.78, 2.8, 2.81, 2.83, 2.84, 2.85, 2.85, 2.87, 2.85, 2.85, 2.84]
+  const points = levels.map((level, i) => ({ t: at('11:00') + i * 10 * MIN, level }))
+  const v = (now: string) => ({ now: at(now), wind: SUNDAY, rain: null, gauge: { got: at(now), points: points.filter((p) => p.t <= at(now)) }, ...PRESET })
+  const depth = (now: string, s = now) => (schoolSeries(v(now), at(s), at(s) + 10 * MIN)[0].level - PRESET.limit) * 100
+  // บัวผนังลานสีแดงและเสาใต้อาคาร 8: หน้าอาคาร 2 ลึกราว 28 ซม. ตอน 13:37 น. และราว 24 ซม. ตอน 14:21 น.
+  assert.ok(Math.abs(depth('13:37') - 28) < 3, `13:37 ${depth('13:37').toFixed(1)}`)
+  assert.ok(Math.abs(depth('14:21') - 23.7) < 3, `14:21 ${depth('14:21').toFixed(1)}`)
+  // ขาขึ้นไม่ถูกปรับลง ความลึกยังเท่ากับตอนไม่มีเครื่องวัด
+  const plain = (s: string) => (schoolSeries({ ...v(s), gauge: null }, at(s), at(s) + 10 * MIN)[0].level - PRESET.limit) * 100
+  for (const s of ['11:36', '11:53']) assert.ok(Math.abs(depth('14:21', s) - plain(s)) < 0.01, s)
+  assert.ok(plain('14:21') - depth('14:21') > 1)
+  // ภาพ 13:37 น. น้ำอยู่แถวจุดสูงสุด ภาพ 14:21 น. เห็นน้ำลดแล้ว
+  assert.deepEqual(['13:37', '14:30'].map((s) => compute(v(s)).title), ['น้ำในโรงเรียนทรงตัว', 'น้ำในโรงเรียนกำลังลด'])
 })
 
 test('น้ำแผ่ออกทั่วพื้นที่: ไม่กระทบน้ำต่ำ น้ำที่สูงกว่ายังสูงกว่าเสมอ และหักไม่เกินที่เคยเห็นจริง', () => {

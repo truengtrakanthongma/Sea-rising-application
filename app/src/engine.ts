@@ -104,13 +104,14 @@ const RISE_EASE = 2.5 * HOUR
 /**
  * ขาลงตามทะเลเร็วกว่ามาก ช้าเหลือเพียงส่วนนี้ของ lag (70 → 30 นาที)
  * วัดจากกล้องวงจรปิด 26 ธ.ค. 2569 เวลา 13:37–14:46 น. น้ำข้างนอกลดราว 20 ซม. ถ้าช้า 70 นาทีตลอดจะลดแค่ 11 ซม.
+ * 27 ธ.ค. 2569 เวลา 13:37–14:22 น. ลดราว 4 ซม. เร็วกว่าที่คิดไว้ จึงให้เริ่มลดเร็วขึ้น
  */
 const EBB = 3 / 7
 export const ebbLag = (lag: number) => Math.round(lag * EBB)
 /** หลังน้ำสูงสุดเริ่มลดเร็วขึ้นเมื่อผ่านไปเท่านี้ และใช้เวลาเท่านี้จึงลดเร็วเต็มที่ */
-const EBB_WAIT = 20 * MIN
-const EBB_EASE = 70 * MIN
-const share = (x: number) => Math.min(1, Math.max(0, x))
+const EBB_WAIT = 10 * MIN
+const EBB_EASE = 40 * MIN
+export const share = (x: number) => Math.min(1, Math.max(0, x))
 
 const known = new Map<number, Extreme[]>()
 /** น้ำขึ้นน้ำลงสุดรอบวันที่ t อยู่ ไม่รวมลม ผลจึงไม่ขยับตามพยากรณ์ และบันทึกเก่าแปลความได้เท่าเดิมเสมอ */
@@ -118,6 +119,13 @@ function tideTurns(t: number): Extreme[] {
   const day = Math.floor(t / DAY)
   if (!known.has(day)) known.set(day, extremes(series((day - 2) * DAY, (day + 1) * DAY + 8 * HOUR, null)))
   return known.get(day)!
+}
+
+/** รอบน้ำที่ t อยู่ (เวลาทะเล): น้ำสูงสุดของรอบ และน้ำต่ำสุดถัดไป */
+export function tideOf(t: number) {
+  const turns = tideTurns(t)
+  const i = turns.findLastIndex((x, n) => x.high && (turns[n - 1]?.t ?? -Infinity) <= t)
+  return { high: turns[i] as Extreme | undefined, low: turns[i + 1] as Extreme | undefined }
 }
 
 /** น้ำที่โรงเรียนตอน t คือน้ำทะเลตอนไหน */
