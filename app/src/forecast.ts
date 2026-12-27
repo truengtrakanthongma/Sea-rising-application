@@ -78,6 +78,9 @@ export function schoolSeries({ wind, rain, gauge, lag }: Pick<View, 'wind' | 'ra
   })
 }
 
+/** ลดจากจุดสูงสุดเกินนี้ (เมตร) จึงบอกว่ากำลังลด ก่อนนั้นคนที่ยืนดูยังไม่เห็นความต่าง */
+const SEEN = 0.01
+
 /** คำตอบหลักของหน้า: จะเกิดอะไร เมื่อไหร่ */
 type Answer = { risk: Risk; title: string; detail: string; steps: Step[]; flood: Span | null; spots: ReturnType<typeof placeFloods> }
 function answer(v: View, pts: Point[], turns: Extreme[], floods: Span[]): Answer {
@@ -88,13 +91,14 @@ function answer(v: View, pts: Point[], turns: Extreme[], floods: Span[]): Answer
     const cm = depthCm(flood, limit)
     const deep = `${cmText(cm, rough, isLater(flood.peakT, now))} ซม. (${bodyWord(cm)})`
     const inside = flood.start <= now
+    const falls = spansAbove(pts, flood.peak - SEEN).find((s) => s.end > flood.peakT)!.end
     const spots = placeFloods(pts, { limit, places: withMain(places) }, flood)
     return {
       risk: 'flood',
       flood,
       spots,
-      detail: !inside ? `${MAIN} ลึกสุดราว ${deep}` : now > flood.peakT ? `น่าจะลดหมดทุกจุดราว ${about(flood.end)} น.` : `สูงสุดราว ${about(flood.peakT)} น. ${MAIN} ลึกราว ${deep}`,
-      title: inside ? (now > flood.peakT ? 'น้ำในโรงเรียนกำลังลด' : 'น้ำน่าจะเข้าโรงเรียนแล้ว') : `${relDay(flood.start, now)} น้ำจะเข้าโรงเรียน`,
+      detail: !inside ? `${MAIN} ลึกสุดราว ${deep}` : now > flood.peakT ? `น่าจะ${now < falls ? `เริ่มลดราว ${about(falls)} น. และ` : ''}ลดหมดทุกจุดราว ${about(flood.end)} น.` : `สูงสุดราว ${about(flood.peakT)} น. ${MAIN} ลึกราว ${deep}`,
+      title: inside ? (now > flood.peakT ? (now < falls ? 'น้ำในโรงเรียนทรงตัว' : 'น้ำในโรงเรียนกำลังลด') : 'น้ำน่าจะเข้าโรงเรียนแล้ว') : `${relDay(flood.start, now)} น้ำจะเข้าโรงเรียน`,
       steps: [
         { t: flood.start, text: 'น้ำเริ่มเข้า', short: 'เริ่มเข้า', note: firstIn(spots) },
         { t: flood.peakT, text: 'น้ำสูงสุด', short: 'สูงสุด', note: `${MAIN} ลึกราว ${deep}` },
