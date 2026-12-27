@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useState } from 'react'
-import { about, clock, DAY, dayFull, dayShort, departureAt, DOW_SHORT, ebbLag, HOUR, levelAt, metres, MIN, relDay, seasonAt, seaTime, type Span, startOfDay, thaiDate, thaiDow, tideAt } from './engine.ts'
+import { about, clock, DAY, dayFull, dayShort, departureAt, DOW_SHORT, ebbLag, HOUR, levelAt, metres, MIN, relDay, riseLag, seasonAt, seaTime, type Span, startOfDay, thaiDate, thaiDow, tideAt } from './engine.ts'
 import { cmText, compute, firstIn, gate, lasting, LOW_ONLY, lowFloods, NO_WIND, placeFloods, schoolSeries, versus, type View, withMain } from './forecast.ts'
 import { WIND_GAIN } from './constants.ts'
 import { GAUGE, gaugeFix } from './gauge.ts'
@@ -175,7 +175,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
             })}
           </tbody>
         </table>
-        <p className="fine">ระดับน้ำที่โรงเรียน คิดว่าตอนขึ้นช้ากว่าทะเล {lag} นาที ตอนลดช้ากว่าราว {ebbLag(lag)} นาที และรวมฝนแล้ว ความลึกนับที่{MAIN} ฝนคือปริมาณในชั่วโมงนั้น</p>
+        <p className="fine">ระดับน้ำที่โรงเรียน คิดว่าตอนขึ้นช้ากว่าทะเลราว {riseLag(lag)} นาที ตอนสูงสุด {lag} นาที ตอนลดราว {ebbLag(lag)} นาที และรวมฝนแล้ว ความลึกนับที่{MAIN} ฝนคือปริมาณในชั่วโมงนั้น</p>
       </section>
 
       <section>
@@ -211,7 +211,8 @@ export default function DetailTab(v: View & { waiting: boolean }) {
         <dl>
           <Row name="ที่มาของค่า">{rough ? 'ลำดับจากครู ความลึกกะจากภาพ 26 และ 27 ธ.ค.' : 'วัดจริงที่โรงเรียน'}</Row>
           <Row name={`น้ำเข้า${MAIN} เมื่อน้ำสูง`} note={`นับจากพื้นดินหน้าอาคาร ลานสีแดงหน้าห้องสูงกว่าราว ${MAIN_PATH} ซม. น้ำเข้าห้องเมื่อลึกราว ${MAIN_DOOR} ซม.`}>{metres(limit)} ม.</Row>
-          <Row name="น้ำขึ้นช้ากว่าทะเล" note="ภาพกล้อง 27 ธ.ค. น้ำมาเร็วกว่านี้ราว 5–10 นาที">{lag} นาที</Row>
+          <Row name="น้ำขึ้นช้ากว่าทะเล" note="เทียบจากกล้องวงจรปิด 27 ธ.ค. เวลา 10:54 กับ 11:36 น.">ราว {riseLag(lag)} นาที</Row>
+          <Row name="น้ำสูงสุดช้ากว่าทะเล" note="ครูบอกว่า 26 ธ.ค. น้ำยังขึ้นตอน 13:08 และเริ่มลดก่อน 13:28 น.">{lag} นาที</Row>
           <Row name="น้ำลดช้ากว่าทะเล" note="เทียบจากกล้องวงจรปิด 26 ธ.ค. เวลา 13:37 กับ 14:46 น.">ราว {ebbLag(lag)} นาที</Row>
           <Row name="ฝน 10 มม. ทำให้น้ำสูงขึ้น" note="เฉพาะตอนทะเลหนุนจนน้ำระบายไม่ออก">{RAIN_CM_PER_10MM} ซม.</Row>
         </dl>

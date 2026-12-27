@@ -93,7 +93,15 @@ export function extremes(pts: Point[]): Extreme[] {
 /* ---------- เวลาที่น้ำทะเลใช้เดินทางเข้าออกโรงเรียน ---------- */
 
 /**
- * ขาขึ้นและตอนสูงสุดน้ำช้ากว่าทะเล lag นาที แต่ขาลงตามทะเลเร็วกว่า ช้าเหลือเพียงส่วนนี้ของ lag (70 → 30 นาที)
+ * ตอนสูงสุดน้ำช้ากว่าทะเล lag นาที ขาขึ้นมาเร็วกว่านั้น ช้าเพียงส่วนนี้ของ lag (70 → 60 นาที)
+ * กล้องวงจรปิด 27 ธ.ค. 2569 น้ำสูงกว่าที่คิดด้วย 70 นาทีอยู่ 1–5 ซม. ตอน 10:54 น. และ 3–5 ซม. ตอน 11:36 น. และครูบอกว่าน้ำมาเร็วกว่าที่แอปบอก
+ */
+const RISE = 6 / 7
+export const riseLag = (lag: number) => Math.round(lag * RISE)
+/** ก่อนน้ำสูงสุดเท่านี้ เริ่มช้าลงจนเต็ม lag */
+const RISE_EASE = 2 * HOUR
+/**
+ * ขาลงตามทะเลเร็วกว่ามาก ช้าเหลือเพียงส่วนนี้ของ lag (70 → 30 นาที)
  * วัดจากกล้องวงจรปิด 26 ธ.ค. 2569 เวลา 13:37–14:46 น. น้ำข้างนอกลดราว 20 ซม. ถ้าช้า 70 นาทีตลอดจะลดแค่ 11 ซม.
  */
 const EBB = 3 / 7
@@ -107,7 +115,7 @@ const known = new Map<number, Extreme[]>()
 /** น้ำขึ้นน้ำลงสุดรอบวันที่ t อยู่ ไม่รวมลม ผลจึงไม่ขยับตามพยากรณ์ และบันทึกเก่าแปลความได้เท่าเดิมเสมอ */
 function tideTurns(t: number): Extreme[] {
   const day = Math.floor(t / DAY)
-  if (!known.has(day)) known.set(day, extremes(series((day - 2) * DAY, (day + 1) * DAY + 2 * HOUR, null)))
+  if (!known.has(day)) known.set(day, extremes(series((day - 2) * DAY, (day + 1) * DAY + 8 * HOUR, null)))
   return known.get(day)!
 }
 
@@ -118,11 +126,12 @@ export function seaTime(t: number, lagMin: number): number {
   const i = turns.findLastIndex((x) => x.high && x.t + lag <= t)
   const high = turns[i]
   if (!high) return t - lag
-  const low = turns[i + 1]
+  const [low, next] = [turns[i + 1], turns[i + 2]]
   const fast = share((t - high.t - lag - EBB_WAIT) / EBB_EASE)
   // น้ำลงต่ำสุดแล้วค่อย ๆ กลับไปช้าเท่าขาขึ้น ก่อนน้ำรอบใหม่มา
   const back = low ? share((t - low.t - lag * EBB) / Math.max(2 * HOUR, lag)) : 0
-  return t - lag * (1 - (1 - EBB) * Math.min(fast, 1 - back))
+  const rise = back * (next ? share((next.t + lag - t) / RISE_EASE) : 1)
+  return t - lag * (1 - (1 - EBB) * Math.min(fast, 1 - back) - (1 - RISE) * rise)
 }
 
 /** ช่วงเวลาที่น้ำสูงกว่าระดับที่กำหนด */

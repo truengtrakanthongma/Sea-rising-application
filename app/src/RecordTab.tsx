@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import { calibrate, clock, dayShort, ebbLag, type Entry, fromInput, MIN, seaDuring, seaTime, surgeLevel } from './engine.ts'
+import { calibrate, clock, dayShort, ebbLag, type Entry, fromInput, MIN, riseLag, seaDuring, seaTime, surgeLevel } from './engine.ts'
 import { held, peakLag, type View, withMain } from './forecast.ts'
 import { gaugeFix } from './gauge.ts'
 import { fetchPastSurge } from './noaa.ts'
@@ -144,7 +144,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
         {removed && <p className="undo">ลบแล้ว <button type="button" onClick={() => { setEntries(sorted([...entries, removed])); setRemoved(null) }}>เอากลับมา</button></p>}
         <details>
           <summary>น้ำมาช้าหรือเร็วกว่าที่แอปบอก</summary>
-          <label>น้ำขึ้นที่โรงเรียนช้ากว่าทะเลกี่นาที (ตอนลดแอปใช้ {ebbLag(lag)} นาที)
+          <label>น้ำที่โรงเรียนสูงสุดช้ากว่าทะเลกี่นาที (ตอนขึ้นแอปใช้ {riseLag(lag)} ตอนลด {ebbLag(lag)} นาที)
             <input id="lag" inputMode="numeric" value={lag} onChange={(e) => setLag(Math.min(360, Number(e.target.value.replace(/\D/g, ''))))} />
           </label>
         </details>
