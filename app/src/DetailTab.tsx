@@ -4,7 +4,7 @@ import { cmText, compute, firstIn, gate, lasting, LOW_ONLY, lowFloods, NO_WIND, 
 import { WIND_GAIN } from './constants.ts'
 import { GAUGE, gaugeFix } from './gauge.ts'
 import { rainLift, rainWord, side, weather } from './rain.ts'
-import { CAUSES, EVENT, EVENT_PLACES, EVENT_TIMES, LATER_CM, MAIN, MAIN_DOOR, MAIN_PATH, PRESET, RAIN_CM_PER_10MM, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
+import { CAUSES, CHECKS, EVENT, EVENT_PLACES, EVENT_TIMES, LATER_CM, MAIN, MAIN_DOOR, MAIN_PATH, PRESET, RAIN_CM_PER_10MM, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import Spots from './Spots.tsx'
 import { bodyWord, highest } from './status.ts'
 
@@ -188,6 +188,11 @@ export default function DetailTab(v: View & { waiting: boolean }) {
       </section>
 
       <section>
+        <h2>เทียบกับภาพจริง</h2>
+        <ol className="story">{CHECKS.map((c) => <li key={c.at}><b>{c.at}</b><p>{c.text}</p></li>)}</ol>
+      </section>
+
+      <section>
         <h2>วันที่ 26 ธ.ค. 2569 เกิดอะไรขึ้น</h2>
         <ol className="story">{EVENT_TIMES.map((e) => <li key={e.at}><b>{e.at}</b><p>{e.text}</p></li>)}</ol>
         <h3>น้ำถึงไหนบ้าง</h3>
@@ -204,9 +209,9 @@ export default function DetailTab(v: View & { waiting: boolean }) {
       <section>
         <h2>ค่าที่แอปใช้กับโรงเรียน</h2>
         <dl>
-          <Row name="ที่มาของค่า">{rough ? 'ลำดับจากครู ความลึกกะจากภาพ 26 ธ.ค.' : 'วัดจริงที่โรงเรียน'}</Row>
+          <Row name="ที่มาของค่า">{rough ? 'ลำดับจากครู ความลึกกะจากภาพ 26 และ 27 ธ.ค.' : 'วัดจริงที่โรงเรียน'}</Row>
           <Row name={`น้ำเข้า${MAIN} เมื่อน้ำสูง`} note={`นับจากพื้นดินหน้าอาคาร ลานสีแดงหน้าห้องสูงกว่าราว ${MAIN_PATH} ซม. น้ำเข้าห้องเมื่อลึกราว ${MAIN_DOOR} ซม.`}>{metres(limit)} ม.</Row>
-          <Row name="น้ำขึ้นช้ากว่าทะเล">{lag} นาที</Row>
+          <Row name="น้ำขึ้นช้ากว่าทะเล" note="ภาพกล้อง 27 ธ.ค. น้ำมาเร็วกว่านี้ราว 5–10 นาที">{lag} นาที</Row>
           <Row name="น้ำลดช้ากว่าทะเล" note="เทียบจากกล้องวงจรปิด 26 ธ.ค. เวลา 13:37 กับ 14:46 น.">ราว {ebbLag(lag)} นาที</Row>
           <Row name="ฝน 10 มม. ทำให้น้ำสูงขึ้น" note="เฉพาะตอนทะเลหนุนจนน้ำระบายไม่ออก">{RAIN_CM_PER_10MM} ซม.</Row>
         </dl>

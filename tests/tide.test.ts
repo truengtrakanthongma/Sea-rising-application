@@ -209,9 +209,9 @@ test('ค่าตั้งต้นตรงกับที่ครูบอ�
   const order = ['ที่ล้างจาน', 'หน้าห้องน้ำ', 'ทางเชื่อมโรงอาหาร', 'หน้าอาคาร 2', 'หน้าสหกรณ์', 'ทางเดินอาคาร 5', 'ใต้อาคาร 8', 'ลานอาคาร 4']
   const wet = spots.filter((s) => s.wet)
   assert.deepEqual([...wet].sort((a, b) => a.wet!.start - b.wet!.start).map((s) => s.name).slice(0, order.length), order)
-  // หน้าห้องน้ำท่วมเท่ากับที่ล้างจาน ทางเชื่อมขึ้นหลังจากนั้น
-  assert.deepEqual(wet[1].wet, wet[0].wet)
-  assert.ok(wet[2].wet!.start > wet[0].wet!.start)
+  // ที่ล้างจานขึ้นก่อน หน้าห้องน้ำตามมาติด ๆ และไม่ช้ากว่าทางเชื่อม แล้วจึงถึงหน้าอาคาร 2
+  assert.ok(wet[1].wet!.start > wet[0].wet!.start)
+  assert.ok(wet[2].wet!.start >= wet[1].wet!.start)
   assert.ok(wet[3].wet!.start > wet[2].wet!.start)
   // ทุกหน้าจอต้องเรียงตามนี้
   assert.deepEqual(all.map((p) => p.name).slice(0, order.length), order)
@@ -285,11 +285,29 @@ test('เครื่องวัดจริง: ค่าขาลงแปล
   assert.ok(points[1].level + GAUGE.zero - down.level > 0.08)
 })
 
+test('วันที่ 27 ธ.ค. 2569 10:54 น.: จุดที่มีน้ำและจุดที่แห้งตรงกับกล้องวงจรปิด', () => {
+  // ผลของลมจาก NOAA รอบ 01:00 น.
+  const day = fromInput('2026-12-27T00:00')
+  const wind = { cycle: day + HOUR, points: [[2, 0.349], [5, 0.395], [8, 0.395], [11, 0.456], [14, 0.407], [17, 0.36]].map(([h, level]) => ({ t: day + h * HOUR, level })) }
+  const at = fromInput('2026-12-27T10:54')
+  const [a, b] = schoolSeries({ wind, rain: null, gauge: null, lag: PRESET.lag }, at, at + 10 * MIN)
+  const depth = (a.level - PRESET.limit) * 100
+  assert.ok(b.level > a.level)
+  const cm = (name: string) => depth - PRESET.places.find((p) => p.name === name)!.up
+  // พื้นดินหน้าอาคาร 2 มีน้ำตื้น ๆ แล้ว (กล้องให้ 1–6 ซม.) ที่ล้างจานน้ำเกือบเสมอขั้น ลานห้องน้ำท่วมแค่ฝั่งรางน้ำ หน้าประตูซึ่งสูงกว่าราว 12 ซม. ยังแห้ง
+  assert.ok(depth > -2 && depth < 6, `หน้าอาคาร 2 ลึก ${depth.toFixed(1)}`)
+  assert.ok(cm('ที่ล้างจาน') > 8 && cm('ที่ล้างจาน') < 16)
+  assert.ok(cm('หน้าห้องน้ำ') > 2 && cm('หน้าห้องน้ำ') < 12)
+  for (const dry of ['หน้าสหกรณ์', 'ทางเดินอาคาร 5', 'ใต้อาคาร 8', 'ลานอาคาร 4', 'โรงจอดรถ', 'ถนนข้างป่าโกงกาง']) assert.equal(deepAt(PRESET.places.find((p) => p.name === dry)!, depth), 0, dry)
+})
+
 test('ความสูงพื้นชุดก่อนที่เก็บไว้ในเครื่องหรือในลิงก์ เปลี่ยนเป็นชุดใหม่ จุดที่คนตั้งเองไม่แตะ', () => {
   // ชุดก่อนไม่มีที่ล้างจาน หน้าห้องน้ำ และทางเชื่อม ต้องเติมให้ครบ
-  const was = PRESET.places.filter((p) => p.name in WAS_UP).map((p) => ({ name: p.name, up: WAS_UP[p.name] }))
+  const was = PRESET.places.filter((p) => p.name in WAS_UP && !ADDED.includes(p.name)).map((p) => ({ name: p.name, up: WAS_UP[p.name] }))
   assert.equal(was.length + ADDED.length, PRESET.places.length)
   assert.deepEqual(renewed(was), PRESET.places)
+  // ชุดวันที่ 26 ธ.ค. ตอนเย็น หน้าห้องน้ำและทางเชื่อมต่ำกว่าที่กล้องวันที่ 27 เห็น
+  assert.deepEqual(renewed(PRESET.places.map((p) => (ADDED.includes(p.name) && p.name in WAS_UP ? { name: p.name, up: WAS_UP[p.name] } : p))), PRESET.places)
   const own = [{ name: 'โรงอาหาร', up: 3 }, { name: 'โรงจอดรถ', up: 9 }]
   assert.deepEqual(renewed(own), [...PRESET.places.slice(0, ADDED.length), ...own])
   // รายการที่คนตั้งเองทั้งหมด หรือลบบางจุดออกจากชุดใหม่แล้ว ไม่เติมกลับ
@@ -355,7 +373,7 @@ test('น้ำเกือบถึง: บอกเวลาและจุด
   // ต่ำกว่าพื้นที่ล้างจาน 2 ซม.
   const near = compute({ ...v, limit: top + 0.02 - PRESET.places[0].up / 100 })
   assert.deepEqual([near.risk, near.title, near.flood], ['watch', 'วันนี้ น้ำเกือบถึง', null])
-  assert.match(near.detail, /^สูงสุดราว 14:\d\d น\. อาจมีน้ำตื้น ๆ ตรงที่ล้างจานและหน้าห้องน้ำ$/)
+  assert.match(near.detail, /^สูงสุดราว 14:\d\d น\. อาจมีน้ำตื้น ๆ ตรงที่ล้างจาน$/)
   // ต่ำกว่าพื้นหน้าอาคาร 2 แค่ 2 ซม. จุดที่ต่ำกว่ามีน้ำแล้ว
   const low = compute({ ...v, limit: top + 0.02 })
   assert.deepEqual([low.risk, low.title, low.flood], ['watch', 'วันนี้ น้ำจะท่วมเฉพาะจุดต่ำ', null])
@@ -371,7 +389,7 @@ test('น้ำเริ่มเข้าและลดหมด นับจ�
   const { flood, steps, spots, title } = compute(v)
   const [first, main] = [spots[0], spots.find((s) => s.name === MAIN)!]
   assert.equal(title, 'วันนี้ น้ำจะเข้าโรงเรียน')
-  assert.deepEqual([steps[0].t, steps[0].note, steps.at(-1)!.t], [first.wet!.start, 'ที่ล้างจานและหน้าห้องน้ำ', first.wet!.end])
+  assert.deepEqual([steps[0].t, steps[0].note, steps.at(-1)!.t], [first.wet!.start, 'ที่ล้างจาน', first.wet!.end])
   assert.ok(main.wet!.start > flood!.start && main.wet!.end < flood!.end)
   // ความลึกยังนับที่หน้าอาคาร 2
   assert.equal(main.wet!.cm, depthCm(flood!, PRESET.limit))
