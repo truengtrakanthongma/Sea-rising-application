@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, dayFull, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, startOfDay, thaiDate, thaiDow } from './engine.ts'
-import { firstLevel, floodSpans, LOW_ONLY, lowFloods, placeFloods, schoolSeries, versus, type View, windCould, WIND_MAX, withMain } from './forecast.ts'
-import Scene, { Sky } from './Scene.tsx'
+import { firstLevel, floodSpans, isLater, LOW_ONLY, lowFloods, placeFloods, schoolSeries, versus, type View, windCould, WIND_MAX, withMain } from './forecast.ts'
+import { Sky } from './Scene.tsx'
 import { EVENT } from './school.ts'
 import Spots from './Spots.tsx'
 import { depthCm, highest, riskOf, wordOf } from './status.ts'
+import WaterView from './WaterView.tsx'
 
 export default function CalendarTab(v: View) {
   const { now, wind, rain, gauge, limit, lag, places, rough } = v
@@ -72,7 +73,7 @@ export default function CalendarTab(v: View) {
       <div className="day" aria-live="polite">
         <h2>{dayFull(day.d)}</h2>
         <p className="big">{day.word}</p>
-        {day.flood && <div className="card"><Sky hour={hourOf(day.flood.peakT)} /><Scene depth={depthCm(day.flood, limit)} places={places} hour={hourOf(day.flood.peakT)} /></div>}
+        {day.flood && <div className="card"><Sky hour={hourOf(day.flood.peakT)} /><WaterView depth={depthCm(day.flood, limit)} {...{ places, rough }} later={isLater(day.flood.peakT, now)} label={`สูงสุด ${about(day.flood.peakT)} น.`} most={depthCm(day.flood, limit)} hour={hourOf(day.flood.peakT)} /></div>}
         {day.flood && (
           <>
             <p>น้ำเริ่มเข้า <b>{about(day.flood.start)} น.</b> สูงสุด <b>{about(day.flood.peakT)} น.</b> ลดหมด <b>{about(day.flood.end)} น.</b></p>

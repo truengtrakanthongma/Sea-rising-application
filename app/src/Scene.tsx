@@ -1,6 +1,7 @@
 /** ภาพตัดขวาง: ทะเล → พื้นแต่ละจุดของโรงเรียน ทุกอย่างหน้าน้ำใช้สเกลเดียวกัน (นักเรียนสูง 120 ซม.) */
-import { deepAt, held, type Place, POOLED, sortPlaces } from './forecast.ts'
+import { deepAt, type Place, sortPlaces } from './forecast.ts'
 import { MAIN } from './school.ts'
+import { phaseOf, PHASES } from './status.ts'
 
 const W = 390
 const H = 330
@@ -8,9 +9,6 @@ const H = 330
 const K = 1.35
 const FLOOR = 226
 const SEA = 62
-
-const PHASES = ['night', 'dawn', 'day', 'dusk'] as const
-const phaseOf = (h: number) => (h < 5.2 || h >= 18.7 ? 'night' : h < 7 ? 'dawn' : h < 17 ? 'day' : 'dusk')
 
 /** สีไล่ระดับที่ทุกภาพใช้ร่วมกัน วางครั้งเดียวที่รากของแอป */
 export function Paints() {
@@ -23,6 +21,7 @@ export function Paints() {
     <svg className="paints" aria-hidden="true">
       <defs>
         {g('g-water', [[0, '#5fd6d3', 0.72], [0.22, '#17a0ad', 0.78], [1, '#06384a', 0.96]], 190, true)}
+        {g('g-deep', [[0, '#12a0b4', 0.8], [0.35, '#0a7489', 0.86], [1, '#053345', 0.97]], 130, true)}
         {g('g-ground', [[0, '#31545a'], [1, '#0b2128']], 1)}
         {g('g-fill', [[0, '#35b9bd'], [1, '#0b5468']])}
         {g('g-over', [[0, '#ff7a5c'], [1, '#d5321f']])}
@@ -35,14 +34,6 @@ export function Paints() {
 export const Sky = ({ hour }: { hour: number }) => (
   <div className="sky" aria-hidden="true">{PHASES.map((p) => <i key={p} className={`${p}${p === phaseOf(hour) ? ' on' : ''}`} />)}</div>
 )
-
-/** ดวงอาทิตย์หรือดวงจันทร์ เคลื่อนจากซ้ายไปขวา */
-function Orb({ hour }: { hour: number }) {
-  const sun = hour >= 6 && hour < 18.5
-  const k = sun ? (hour - 6) / 12.5 : ((hour - 18.5 + 24) % 24) / 11.5
-  const at = { transform: `translate(${(40 + k * (W - 80)).toFixed(1)}px, ${(96 - Math.sin(k * Math.PI) * 62).toFixed(1)}px)` }
-  return <g className={sun ? 'orb sun' : 'orb moon'} style={at}><circle r="38" /><circle r="25" /><circle r="14" /></g>
-}
 
 /** เกาะและแนวชายฝั่งไกล ๆ */
 const Coast = ({ y }: { y: number }) => (
@@ -85,14 +76,16 @@ export const Staff = ({ top = 128 }: { top?: number }) => (
   </g>
 )
 
-export function Water({ y, width = W, glide }: { y: number; width?: number; glide: boolean }) {
+/** calm = คลื่นเตี้ย ใช้กับภาพขยาย ให้อ่านระดับได้ชัด */
+export function Water({ y, width = W, glide, calm = false }: { y: number; width?: number; glide: boolean; calm?: boolean }) {
   const n = Math.ceil(width / 80) + 2
+  const [far, near] = calm ? [5, 2.5] : [11, 7]
   const wave = (h: number) => `M-80 0${`q20 ${-h} 40 0t40 0`.repeat(n)}`
   return (
     <g className={glide ? 'water glide' : 'water'} style={{ transform: `translateY(${y}px)` }}>
-      <path className="wave back" d={`${wave(11)}V420H-80z`} />
-      <path className="wave" d={`${wave(7)}V420H-80z`} fill="url(#g-water)" />
-      <path className="wave crest" d={wave(7)} />
+      <path className="wave back" d={`${wave(far)}V420H-80z`} />
+      <path className="wave" d={`${wave(near)}V420H-80z`} fill={`url(#g-${calm ? 'deep' : 'water'})`} />
+      <path className="wave crest" d={wave(near)} />
     </g>
   )
 }
@@ -117,23 +110,13 @@ const Bush = () => <path className="bush" d="M-30 0q-6 -22 12 -26 0 -24 20 -22 1
 /** ภาพกว้างพอสำหรับ 5 จุดนอกจากจุดหลัก ถ้ามีมากกว่านั้นใช้จุดที่เลือกไว้ก่อน */
 const few = (p: Place[]) => (p.length <= 5 ? p : [...p.filter((x) => x.pic), ...p.filter((x) => !x.pic)].slice(0, 5))
 
-type Props = {
-  /** ความลึกที่จุดหลัก (ซม.) ติดลบ = น้ำยังต่ำกว่าพื้น */
-  depth: number
-  places: Place[]
-  /** สถานะของจุดที่น้ำเพิ่งลดไป */
-  left?: Record<string, string>
-  hour?: number
-  glide?: boolean
-}
-
-export default function Scene({ depth, places, left = {}, hour = 10, glide = true }: Props) {
+/** พื้นแต่ละจุดสูงต่ำกว่ากันแค่ไหน เมื่อน้ำเสมอพื้นจุดหลักพอดี */
+export default function Scene({ places }: { places: Place[] }) {
   // เรียงตามลำดับที่น้ำเข้า ไม่ใช่ความสูงพื้น เพราะบางจุดพื้นต่ำแต่มีสันกั้น
   const all: Place[] = sortPlaces([{ name: MAIN, up: 0 }, ...few(places)])
   const main = all.findIndex((p) => p.name === MAIN)
-  const at = (p: Place) => deepAt(p, depth)
-  // ช่องแคบ ใช้คำสั้นกว่าในรายการ
-  const word = (p: Place) => (at(p) ? `${at(p)} ซม.` : left[p.name] === POOLED ? POOLED : left[p.name] ? 'ลดแล้ว' : 'แห้ง')
+  const at = (p: Place) => deepAt(p, 0)
+  const word = (p: Place) => (at(p) ? `${at(p)} ซม.` : 'แห้ง')
   const cell = (W - SEA) / all.length
   const mid = (i: number) => SEA + cell * (i + 0.5)
   // จุดที่ต่ำกว่าจุดหลักต้องไม่ลงไปทับชื่อด้านล่าง จึงยกทั้งภาพขึ้น
@@ -154,9 +137,9 @@ export default function Scene({ depth, places, left = {}, hour = 10, glide = tru
   const shut = all.flatMap((p, i) => (p.rim && !at(p) ? [inner(i)] : []))
 
   return (
-    <div className={`scene ${phaseOf(hour)}`}>
+    <div className="scene day">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`ภาพระดับน้ำที่โรงเรียน ${said}`}>
-        <Orb hour={hour} />
+        <g className="orb sun" transform="translate(139 42)"><circle r="38" /><circle r="25" /><circle r="14" /></g>
         <Coast y={base + 8} />
         <Palm x={W - 196} y={back} s={1.25} />
         <g className="school" transform={`translate(${W - 172} ${back})`}>
@@ -168,8 +151,7 @@ export default function Scene({ depth, places, left = {}, hour = 10, glide = tru
         <g transform={`translate(${mid(main) + (many ? 13 : tight ? 16 : 24)} ${base})`}><Child /></g>
         {all.map((p, i) => i !== main && <g key={p.name} transform={put(i, p)}>{p.rim ? <Bench /> : /ล้าง/.test(p.name) ? <Sink /> : /ห้อง|อาคาร|อาหาร/.test(p.name) ? <Desk /> : <Bush />}</g>)}
         <clipPath id="g-open"><path clipRule="evenodd" d={`M-99 -99H${W + 99}V${H + 99}H-99z${shut.map((x) => `M${x} -99h${cell - 18}V${H + 99}h${18 - cell}z`).join('')}`} /></clipPath>
-        <g clipPath="url(#g-open)"><Water y={Math.min(base + 34, base - depth * K)} glide={glide} /></g>
-        {all.map((p, i) => left[p.name] === POOLED && <rect key={p.name} className="pool" x={inner(i)} y={floor(p) - held(p) * K} width={cell - 18} height={held(p) * K} />)}
+        <g clipPath="url(#g-open)"><Water y={base} glide={false} /></g>
         <path d={`${top}V${H + 2}z`} fill="url(#g-ground)" />
         <path className="edge" d={top} />
         {all.map((p, i) => p.rim && <path key={p.name} className="rim" d={`M${inner(i)} ${floor(p)}v${-p.rim * K}M${SEA + cell * (i + 1) - 9} ${floor(p)}v${-p.rim * K}`} />)}

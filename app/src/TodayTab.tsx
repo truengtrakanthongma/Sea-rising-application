@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react'
-import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, relDay, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
+import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, MIN, relDay, spansAbove, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
 import { cmText, compute, deepAt, firstLevel, gate, held, isLater, lasting, POOLED, roundText, versus, type View, withMain } from './forecast.ts'
 import { atSchool, GAUGE } from './gauge.ts'
 import Levels from './Levels.tsx'
 import { useNow } from './live.ts'
 import Measured from './Measured.tsx'
 import { rainLift, weather } from './rain.ts'
-import Scene, { Sky } from './Scene.tsx'
+import { Sky } from './Scene.tsx'
 import { EVENT, LATER_CM, MAIN, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import { highest, riskOf, wordOf } from './status.ts'
 import type { TabId } from './TideApp.tsx'
 import TimeSlider from './TimeSlider.tsx'
+import WaterView from './WaterView.tsx'
 
 /** นาฬิกาเดินทุกวินาที แยกไว้เพื่อไม่ต้องคำนวณทั้งหน้าใหม่ทุกวินาที */
 const Ticker = () => <span className="live" role="timer" aria-live="off">สด {wallClock(useNow(1000), true)} น.</span>
@@ -50,6 +51,16 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
   /** จุดที่พื้นต่ำกว่าจุดหลักและมีน้ำอยู่ ลึกสุด */
   const low = places.filter((p) => p.up < 0 && deepAt(p, depth)).sort((a, b) => a.up - b.up)[0]
   const reached = depth > gate(withMain(places)[0]) - 1
+  const first = firstLevel(v)
+  const waves = useMemo(() => spansAbove(pts, first), [pts, first])
+  /** น้ำรอบที่เส้นประในภาพบอก: รอบที่กำลังท่วมตอนที่ดู หรือรอบที่จะมาใน 36 ชั่วโมง */
+  const wave = waves.find((s) => s.end > t && s.start < t + 36 * HOUR)
+  const peak = wave && (wave.start <= t || !blind) ? {
+    cm: (wave.peak - limit) * 100,
+    text: `${t < wave.peakT ? 'จะขึ้นถึงนี่' : 'เคยขึ้นถึงนี่'}${startOfDay(wave.peakT) === startOfDay(now) ? ' ' : `\n${relDay(wave.peakT, now)} `}${about(wave.peakT)} น.`,
+  } : null
+  const topped = peak !== null && Math.abs(t - wave!.peakT) < 15 * MIN
+  const most = useMemo(() => (Math.max(...local.map((p) => p.level)) - limit) * 100, [local, limit])
   const hour = hourOf(t)
   const real = useMemo(() => (gauge ? atSchool(gauge.points, wind, lag) : []), [gauge, wind, lag])
   const turn = turns.find((x) => x.t > t)
@@ -63,7 +74,6 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
     setPicked(to)
   }
 
-  const first = firstLevel(v)
   const days = Array.from({ length: 7 }, (_, n) => {
     const d = today + n * DAY
     return { d, top: highest(turns.filter((x) => x.t >= d && x.t < d + DAY)), flood: floods.find((s) => s.peakT >= d && s.peakT < d + DAY) }
@@ -80,16 +90,18 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
             <p>{waiting ? 'รอสักครู่ กำลังโหลดลมและฝน ตัวเลขยังเปลี่ยนได้' : detail}</p>
           </div>
         </section>
-        <div className="readout">
-          <p>{picked === null ? <Ticker /> : `${relDay(t, now)} ${clock(t)} น.`}</p>
-          <div aria-live="polite">
-          {depth > 0.5 ? <p className="huge">{cmText(Math.round(depth), rough, isLater(t, now))}<small>ซม.</small></p> : <p className="huge word">{low ? 'ท่วมแค่จุดต่ำ' : left[MAIN] ?? (reached ? 'น้ำเริ่มเข้า' : 'น้ำยังไม่เข้า')}</p>}
-          <p>{depth > 0.5 ? `ลึกที่${MAIN}${low ? ` (${low.name} ${cmText(deepAt(low, depth), rough, isLater(t, now))} ซม.)` : ''}` : low ? `${low.name}ลึก ${cmText(deepAt(low, depth), rough, isLater(t, now))} ซม. ${MAIN} แห้ง` : `ต่ำกว่าพื้น${MAIN} อยู่ ${Math.max(1, Math.round(-depth))} ซม.`}</p>
-          {turn && <p className="until">{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำ${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม. `}จนถึง {clock(turn.t)} น.</p>}
-          <p className="from">คำนวณจากทะเลปากน้ำชุมพร{wind && ' ลม'}{rain && ' ฝน'}</p>
+        <div className="view">
+          <div className="readout">
+            <p>{picked === null ? <Ticker /> : `${relDay(t, now)} ${clock(t)} น.`}</p>
+            <div aria-live="polite">
+              {depth > 0.5 || low
+                ? <><h2>{depth > 0.5 ? `${MAIN} ` : low.name}ลึก</h2><p className="huge">{cmText(depth > 0.5 ? Math.round(depth) : deepAt(low, depth), rough, isLater(t, now))}<small>ซม.</small></p></>
+                : <><p className="huge word">{left[MAIN] ?? (reached ? 'น้ำเริ่มเข้า' : 'น้ำยังไม่เข้า')}</p><p><span>น้ำต่ำกว่าพื้น{MAIN}</span> <span>อยู่ {Math.max(1, Math.round(-depth))} ซม.</span></p></>}
+              {turn && still && turn.t - t < 20 * MIN ? <p className="until">{turn.high ? 'น้ำขึ้นสูงสุดแล้ว' : 'น้ำลงต่ำสุดแล้ว'}</p> : turn && <p className="until"><span>{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำ${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม.`}</span> <span>จนถึง {clock(turn.t)} น.</span></p>}
+            </div>
           </div>
+          <WaterView {...{ depth, places, rough, peak, most, left, hour }} later={isLater(t, now)} label={`${topped ? 'สูงสุด' : ''}${picked === null ? 'ตอนนี้' : ` ${clock(t)} น.`}`.trim()} glide={!drag} />
         </div>
-        <Scene depth={depth} places={places} left={left} hour={hour} glide={!drag} />
       </div>
 
       <div className="sheet">
@@ -102,12 +114,12 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
           ))}
         </div>
         <TimeSlider pts={local} now={now} t={t} limit={limit} real={real} onPick={(x) => pick(x, true)} />
-        <p className="hint">ลากนิ้วบนเส้น เพื่อดูน้ำเวลาอื่น{real.length > 0 && <><br />เส้นหนาคือน้ำจริงที่{GAUGE.name} ไว้เทียบกับที่คำนวณ</>}</p>
+        <p className="hint">ลากนิ้วบนเส้น เพื่อดูน้ำเวลาอื่น<br />คำนวณจากทะเลปากน้ำชุมพร{wind && ' ลม'}{rain && ' ฝน'}{real.length > 0 && <><br />เส้นหนาคือน้ำจริงที่{GAUGE.name} ไว้เทียบ</>}</p>
       </div>
 
       <section>
         <h2>ทุกจุด{picked === null ? 'ตอนนี้' : ` ${relDay(t, now)} ${clock(t)} น.`}</h2>
-        <Levels {...{ now, pts, limit, places, rough, depth, left, blind }} later={isLater(t, now)} />
+        <Levels {...{ now, t, pts, limit, places, rough, depth, left, blind, wave }} />
       </section>
 
       <section className="ask">

@@ -29,3 +29,7 @@ export const bodyWord = (cm: number) =>
 
 export const highest = (x: Extreme[]) => x.filter((e) => e.high).reduce<Extreme | null>((a, b) => (!a || b.level > a.level ? b : a), null)
 export const depthCm = (s: Span, limit: number) => Math.max(1, Math.round((s.peak - limit) * 100))
+
+/** ช่วงของวัน ใช้เลือกสีท้องฟ้า h = ชั่วโมงแบบมีทศนิยม */
+export const PHASES = ['night', 'dawn', 'day', 'dusk'] as const
+export const phaseOf = (h: number) => (h < 5.2 || h >= 18.7 ? 'night' : h < 7 ? 'dawn' : h < 17 ? 'day' : 'dusk')

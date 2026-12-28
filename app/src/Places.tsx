@@ -29,7 +29,7 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
     <section>
       <h2>พื้นจุดอื่นในโรงเรียน</h2>
       <p>เทียบกับพื้น{MAIN} มีได้ {MAX_PLACES} จุด ถ้าเต็มแล้วให้ลบจุดเดิมก่อน</p>
-      {places.length > 0 && <div className="card"><Sky hour={10} /><Scene depth={0} places={places} /></div>}
+      {places.length > 0 && <div className="card"><Sky hour={10} /><Scene places={places} /></div>}
       <ul className="log">
         {places.map((p) => (
           <li key={p.name}>
