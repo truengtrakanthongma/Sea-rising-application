@@ -8,9 +8,12 @@
     <meta name="description" content="ดูว่าน้ำทะเลจะหนุนเข้าโรงเรียนบ้านหัวถนน จังหวัดชุมพร กี่โมง และลดกี่โมง" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- โหลดแบบไม่ต้องรอ (media=print) ไม่อย่างนั้นถ้า Google ตอบช้า ทั้งหน้าจะว่างจนกว่าฟอนต์จะมา -->
     <link
       href="https://fonts.googleapis.com/css2?family=Anuphan:wght@200..700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
   </head>
   <body>

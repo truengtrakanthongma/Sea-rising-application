@@ -84,9 +84,9 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
   function show(i: number) {
     setNear(null)
     requestAnimationFrame(() => {
-      const el = document.getElementById(`place${i}`)!
-      el.focus({ preventScroll: true })
-      el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+      const el = document.getElementById(`place${i}`)
+      el?.focus({ preventScroll: true })
+      el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     })
   }
 
