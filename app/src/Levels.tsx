@@ -1,6 +1,54 @@
-import type { CSSProperties } from 'react'
 import { about, DAY, HOUR, type Point, relDay, type Span, startOfDay } from './engine.ts'
-import { cmText, deepAt, gate, held, isLater, offCm, type Place, POOLED, shortOf, wetSpans, withMain } from './forecast.ts'
+import { cmText, deepAt, gate, held, isLater, NO_WIND, offCm, type Place, POOLED, shortOf, wetSpans, withMain } from './forecast.ts'
+import { pictureOf } from './pictures.tsx'
+import { Water } from './Scene.tsx'
+
+/** ภาพหนึ่งจุด เป็นเซนติเมตรจริง: ไม้วัดกว้าง RULE อยู่ซ้าย แล้วเป็นภาพของจุดนั้น เห็นเหนือพื้น TOP และใต้พื้น SOIL */
+const RULE = 19
+const WIDE = RULE + 113
+const TOP = 92
+const SOIL = 22
+const TALL = TOP + SOIL
+
+type ShotProps = {
+  p: Place
+  id: string
+  /** น้ำข้างนอกสูงกว่าพื้นจุดนี้กี่ ซม. ติดลบ = ต่ำกว่าพื้น */
+  level: number
+  /** น้ำที่จุดนี้ลึกกี่ ซม. (0 = ไม่มีน้ำ) */
+  cm: number
+  /** น้ำที่จุดนี้เป็นน้ำที่ขังอยู่ */
+  still: boolean
+  /** น้ำรอบนี้จะขึ้นถึงกี่ ซม. */
+  goal?: number
+  glide: boolean
+}
+
+/** ภาพของจุดหนึ่งพร้อมระดับน้ำ เทียบกับไม้วัดและของที่อยู่ตรงนั้น */
+function Shot({ p, id, level, cm, still, goal, glide }: ShotProps) {
+  const { back, front, wall, floor = 'H113' } = pictureOf(p.name)
+  const ground = `M${-RULE - 1} 0H0${floor}`
+  /** น้ำยังไม่ข้ามสันหรือที่กั้น ข้างในต้องไม่มีน้ำ */
+  const shut = wall !== undefined && !cm
+  return (
+    <svg viewBox={`${-RULE} ${-TOP} ${WIDE} ${TALL}`} aria-hidden="true">
+      <rect className="air" x={-RULE} y={-TOP} width={WIDE} height={TALL} />
+      <g className="art">{back}</g>
+      <g className="rule">
+        <rect x={-RULE + 1.5} y={-86} width="16" height="86" rx="2" />
+        {Array.from({ length: 16 }, (_, i) => <path key={i} d={`M${-RULE + 17.5} ${-(i + 1) * 5}h${i % 2 ? -5.5 : -3}`} />)}
+      </g>
+      {shut && <clipPath id={id}><path d={`M${-RULE} ${-TOP}H${wall}V${SOIL}H${-RULE}z`} /></clipPath>}
+      <g clipPath={shut ? `url(#${id})` : undefined}><Water y={-Math.max(level, still ? cm : -SOIL - 8)} width={WIDE} size={0.62} glide={glide} /></g>
+      <path d={`${ground}V${SOIL + 1}H${-RULE - 1}z`} fill="url(#g-ground)" />
+      <path className="edge" d={ground} />
+      {front && <g className="art">{front}</g>}
+      {!cm && level <= 0 && level > 2 - SOIL && !floor.startsWith('V') && <path className="reach" d={`M${2 - RULE} ${-level}H113`} />}
+      {goal !== undefined && Math.abs(goal - cm) >= 1.5 && <path className="rise" d={`M${-RULE} ${-goal}H113`} />}
+      <g className="rule">{[20, 40, 60, 80].map((n) => <text key={n} x={-RULE + 11} y={-n + 2.900} textAnchor="end">{n}</text>)}</g>
+    </svg>
+  )
+}
 
 type Props = {
   now: number
@@ -18,56 +66,46 @@ type Props = {
   blind: boolean
   /** น้ำรอบที่เส้นประบอก */
   wave?: Span
-  /** แตะถังที่เท่าไหร่ */
+  glide?: boolean
+  /** แตะภาพที่เท่าไหร่ */
   onPick: (i: number) => void
 }
 
-/** ถังน้ำของทุกจุด สเกลเดียวกันทุกถัง เรียงตามลำดับที่น้ำเข้า แตะแล้วไปที่ทุกช่วงเวลาของจุดนั้น */
-export default function Levels({ now, t, pts, limit, places, rough, depth, left, blind, wave, onPick }: Props) {
-  const rows = withMain(places).map((p) => {
-    const spans = wetSpans(pts, limit, p)
-    const inside = spans.find((s) => s.start <= t && s.end > t)
-    const next = spans.find((s) => s.start > t && s.start < t + 7 * DAY)
-    // เส้นประบอกเฉพาะรอบนี้ รอบที่ไกลกว่านั้นบอกเป็นวันที่
-    const goal = inside ?? (!blind && next && next.start < t + 36 * HOUR ? next : undefined)
-    return { p, cm: deepAt(p, depth), inside, next, goal }
-  })
-  const most = Math.max(...rows.map((r) => Math.max(r.cm, r.goal?.cm ?? 0)))
-  /** เต็มถัง = กี่ ซม. */
-  const full = most > 38 ? Math.ceil((most + 2) / 20) * 20 : 40
-  const pct = (cm: number) => `${Math.min(100, (cm / full) * 100)}%`
+/** ภาพของทุกจุด สเกลเดียวกันทุกภาพ เรียงตามลำดับที่น้ำเข้า แตะแล้วไปที่ทุกช่วงเวลาของจุดนั้น */
+export default function Levels({ now, t, pts, limit, places, rough, depth, left, blind, wave, glide = true, onPick }: Props) {
   const day = (x: number) => (startOfDay(x) === startOfDay(t) ? '' : `${relDay(x, now)} `)
-
   return (
     <>
       <p className="keys">
         <span className="fill">น้ำ{t === now ? 'ตอนนี้' : 'เวลานั้น'}</span>
         {wave && (wave.start <= t || !blind) && <span className="dash">{t < wave.peakT ? 'จะขึ้นถึง' : 'เคยขึ้นถึง'} ({day(wave.peakT)}{about(wave.peakT)} น.)</span>}
       </p>
-      <ol className="levels" style={{ '--ten': `${1320 / full}px` } as CSSProperties}>
-        {rows.map(({ p, cm, inside, next, goal }, i) => {
+      <ol className="levels">
+        {withMain(places).map((p, i) => {
+          const spans = wetSpans(pts, limit, p)
+          const inside = spans.find((s) => s.start <= t && s.end > t)
+          const next = spans.find((s) => s.start > t && s.start < t + 7 * DAY)
+          // เส้นประบอกเฉพาะรอบนี้ รอบที่ไกลกว่านั้นบอกเป็นวันที่
+          const goal = inside ?? (!blind && next && next.start < t + 36 * HOUR ? next : undefined)
+          const cm = deepAt(p, depth)
           const pooled = !cm && left[p.name] === POOLED
-          const peak = goal && cmText(goal.cm, rough, isLater(goal.peakT, now))
-          /** รอบนี้น้ำไม่ถึง ใช้ถังเตี้ย ขีด 10 ซม. ยังตรงกับถังอื่น */
-          const short = !cm && !goal && !pooled
           /** น้ำสูงสุดของรอบนี้ห่างจากพื้นไม่เกินที่พยากรณ์คลาดได้ */
           const near = wave && shortOf(p, wave, limit) < offCm(rough, isLater(wave.peakT, now))
           return (
             <li key={p.name} className={cm ? 'wet' : undefined}>
               <button type="button" onClick={() => onPick(i)}>
+                <Shot {...{ p, glide }} id={`shut${i}`} level={depth - p.up} cm={cm || (pooled ? held(p) : 0)} still={pooled} goal={goal?.cm} />
                 <b>{i + 1}. {p.name.replace(/ (?=\d)/g, '\u00a0')}</b>
                 <strong>{cm ? <>{cmText(cm, rough, isLater(t, now))}<small> ซม.</small></> : left[p.name] ?? (depth > gate(p) ? 'เปียกพื้น' : 'แห้ง')}</strong>
-                <i className={short ? 'short' : undefined}>
-                  <s className={pooled ? 'still' : undefined} style={{ height: pct(cm || (pooled ? held(p) : 0)) }} />
-                  {goal && <u className={goal.cm > full * 0.76 ? 'under' : undefined} style={{ bottom: pct(goal.cm) }}><em><span className="sr">{t < goal.peakT ? 'จะขึ้นถึง' : 'เคยขึ้นถึง'} </span>{peak}</em></u>}
-                </i>
-                <span>{inside ? `ลด ${about(inside.end)}` : blind ? 'ยังบอกไม่ได้' : goal ? `${day(goal.start) || 'เข้า '}${about(goal.start)}` : next ? relDay(next.start, now) : near ? 'อาจถึง' : 'น้ำไม่ถึง'}</span>
+                {goal && <span className="goal">{t < goal.peakT ? 'จะขึ้นถึง' : 'เคยขึ้นถึง'} {cmText(goal.cm, rough, isLater(goal.peakT, now))} ซม.</span>}
+                {depth <= gate(p) && <span>ขึ้นอีกราว {Math.max(1, Math.round(gate(p) - depth))} ซม. จึง{p.rim ? 'ล้นสัน' : 'ถึง'}</span>}
+                <span>{inside ? `น้ำลด ${about(inside.end)} น.` : blind ? NO_WIND : goal ? `น้ำเข้า ${day(goal.start)}${about(goal.start)} น.` : next ? `น้ำเข้า ${relDay(next.start, now)}` : near ? 'รอบนี้น้ำอาจถึง' : 'น้ำไม่น่าถึง'}</span>
               </button>
             </li>
           )
         })}
       </ol>
-      <p className="fine">เรียงตามลำดับที่น้ำเข้า ข้อ 1 ท่วมก่อน ถังทุกใบสูง {full} ซม. เท่ากัน แตะที่จุดเพื่อดูทุกช่วงเวลาของจุดนั้น</p>
+      <p className="fine">เรียงตามลำดับที่น้ำเข้า ข้อ 1 ท่วมก่อน ไม้วัดในภาพขีดละ 5 ซม. นับจากพื้นของจุดนั้น แตะที่ภาพเพื่อดูทุกช่วงเวลา</p>
     </>
   )
 }

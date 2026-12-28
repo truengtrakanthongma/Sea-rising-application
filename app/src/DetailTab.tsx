@@ -6,7 +6,7 @@ import { GAUGE, gaugeFix } from './gauge.ts'
 import { rainLift, rainWord, side, weather } from './rain.ts'
 import { CAUSES, CHECKS, EVENT, EVENT_PLACES, EVENT_TIMES, LATER_CM, MAIN, MAIN_DOOR, MAIN_PATH, PRESET, RAIN_CM_PER_10MM, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import Spots from './Spots.tsx'
-import { bodyWord, highest } from './status.ts'
+import { bodyWord, topOf } from './status.ts'
 
 const signed = (m: number) => `${m < -0.005 ? '−' : '+'}${Math.abs(m).toFixed(2)}`
 /** "พรุ่งนี้ อา. 27 ธ.ค." หรือแค่ "จ. 28 ธ.ค." ถ้าไกลกว่านั้น */
@@ -44,7 +44,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
   const speed = Math.round((parts(now + HOUR / 2).all - parts(now - HOUR / 2).all) * 100)
 
   const next = floods.filter((s) => s.end > now && s.start < now + 7 * DAY)
-  const days = Array.from({ length: 7 }, (_, i) => today + i * DAY).map((d) => ({ d, top: highest(turns.filter((x) => x.t >= d && x.t < d + DAY)), sky: weather(rain, d, d + DAY) }))
+  const days = Array.from({ length: 7 }, (_, i) => today + i * DAY).map((d) => ({ d, top: topOf(pts, turns, d), sky: weather(rain, d, d + DAY) }))
   const hours = useMemo(() => {
     const all = schoolSeries({ wind, rain, gauge, lag }, day - HOUR, day + DAY).filter((p) => (p.t - day) % HOUR === 0 && p.t < day + DAY)
     return all.slice(1).map((p, i) => ({ t: p.t, level: p.level, change: Math.round((p.level - all[i].level) * 100), cm: Math.round((p.level - limit) * 100), mm: weather(rain, p.t, p.t + HOUR)?.mm }))
@@ -184,7 +184,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
         <h2>เทียบกับวันที่น้ำท่วม {EVENT.name}</h2>
         <dl>
           {days.map(({ d, top }) => (
-            <Row key={d} name={named(d, now)} note={top ? `สูงสุด ${about(top.t)} น.` : 'น้ำนิ่ง'}>{top && (d === EVENT.day ? 'วันที่ใช้เทียบ' : versus(top.level, true))}</Row>
+            <Row key={d} name={named(d, now)} note={`สูงสุด ${metres(top.level)} เมตร ${about(top.t)} น.`}>{d === EVENT.day ? 'วันที่ใช้เทียบ' : versus(top.level, true)}</Row>
           ))}
         </dl>
       </section>

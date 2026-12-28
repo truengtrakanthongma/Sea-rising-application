@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, joinSurge, levelAt, MIN, monthStart, riseLag, seaDuring, seaTime, series, spansAbove, spreadOut, startOfDay, type Surge, surgeLevel, wideCm } from '../app/src/engine.ts'
+import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, joinSurge, levelAt, MIN, monthStart, riseLag, seaDuring, seaTime, series, spansAbove, spreadOut, startOfDay, type Surge, surgeLevel, tideOf, wideCm } from '../app/src/engine.ts'
 import { cmText, compute, deepAt, doorText, fallsAt, floodSpans, fromHash, fromOldEntry, gate, held, isLater, known, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, type Place, placeFloods, placeRound, renewed, roundsOf, schoolSeries, sortPlaces, summary, toFace, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
@@ -223,8 +223,9 @@ test('เครื่องวัดจริง: ปรับระดับใ
   near(fix(0.05)(at + 5 * DAY), 0)
   // น้ำหลากจากต้นคลองปรับขึ้นได้ไม่เกิน 20 ซม.   near(fix(0.8)(at), 0.2)
   // น้ำสูงสุดในคลองต่ำกว่าที่คำนวณ ปรับลงเฉพาะส่วนที่เกิน 3 ซม. ไม่เกิน 12 ซม. ต่ำผิดปกติถือว่าเครื่องเสีย ไม่ปรับ
-  near(fix(-0.05)(at), -0.02)
-  near(fix(-0.25)(at), -0.12)
+  const top = tideOf(at - GAUGE.lag * MIN).high!.t + GAUGE.lag * MIN
+  near(fix(-0.05)(top), -0.02)
+  near(fix(-0.25)(top), -0.12)
   assert.deepEqual([fix(-0.02)(at), fix(-0.6)(at), gaugeFix(null, null, 70)(at)], [0, 0, 0])
   // ขาขึ้นยังไม่ปรับลง และไม่ส่งต่อถึงรอบน้ำของวันถัดไป เพราะบอกต่ำไปอันตรายกว่า
   for (const t of [at - 2 * HOUR, at + DAY]) near(fix(-0.25)(t), 0)
@@ -234,6 +235,26 @@ test('เครื่องวัดจริง: ปรับระดับใ
   const base = { wind: null, rain: null, lag: 70 }
   const [a, b] = [null, made(0.05)].map((gauge) => schoolSeries({ ...base, gauge }, at, at + HOUR)[0].level)
   near(b - a, 0.05)
+})
+
+test('เครื่องวัดจริง: ปรับลงแล้วเวลาน้ำสูงสุดไม่เลื่อน น้ำยังขึ้นตลอดจนถึงตอนนั้น และเส้นไม่กระโดดตอนน้ำต่ำสุด', () => {
+  // วันที่ 27 และ 28 ธ.ค. 2569 คลองต่ำกว่าที่คำนวณ 6–9 ซม. แต่ยังขึ้นถึงราว 13:50 และ 14:10 น.
+  for (const day of ['2026-12-27', '2026-12-28']) {
+    const [from, to] = ['08:00', '23:50'].map((s) => fromInput(`${day}T${s}`))
+    for (const off of [-0.06, -0.09, -0.25]) {
+      const gauge = { got: 0, points: Array.from({ length: (fromInput(`${day}T14:30`) - from) / (10 * MIN) + 1 }, (_, i) => from + i * 10 * MIN).map((t) => ({ t, level: levelAt(t - GAUGE.lag * MIN, null) - GAUGE.zero + off })) }
+      const [plain, fixed] = [null, gauge].map((g) => schoolSeries({ wind: null, rain: null, lag: 70, gauge: g }, from, to + 8 * HOUR))
+      const top = (p: typeof plain) => p.reduce((a, b) => (b.level > a.level ? b : a))
+      assert.ok(Math.abs(top(fixed).t - top(plain).t) <= 10 * MIN, `${day} ${off} ${clock(top(fixed).t)} ${clock(top(plain).t)}`)
+      const drop = Math.min(0.12, -off - 0.03)
+      assert.ok(Math.abs(top(plain).level - top(fixed).level - drop) < 0.005)
+      const low = fixed.findLast((p, i) => p.t < top(fixed).t && fixed[i - 1]?.level >= p.level)
+      assert.ok(!low || low.t < top(fixed).t - 6 * HOUR, `${day} ${off} น้ำลงก่อนถึงจุดสูงสุด ${low && clock(low.t)}`)
+      const gap = fixed.map((p, i) => p.level - plain[i].level)
+      // ก่อนแก้ เส้นกระโดด 5 ซม. ในก้าวเดียวตอนน้ำลงต่ำสุด
+      assert.ok(gap.every((g, i) => !i || Math.abs(g - gap[i - 1]) < 0.025), `${day} ${off} เส้นกระโดด`)
+    }
+  }
 })
 
 test('เครื่องวัดจริง: คลองที่ระบายช้าตอนน้ำลง ไม่ดันตัวเลขของวันถัดไปขึ้น แต่ถ้าสูงผิดปกติยังนับ', () => {
@@ -425,12 +446,14 @@ test('วันที่ 27 ธ.ค. 2569 14:21 น.: ทะเลจริง�
   // บัวผนังลานสีแดงและเสาใต้อาคาร 8: หน้าอาคาร 2 ลึกราว 28 ซม. ตอน 13:37 น. และราว 24 ซม. ตอน 14:21 น.
   assert.ok(Math.abs(depth('13:37') - 28) < 3, `13:37 ${depth('13:37').toFixed(1)}`)
   assert.ok(Math.abs(depth('14:21') - 23.7) < 3, `14:21 ${depth('14:21').toFixed(1)}`)
-  // ขาขึ้นไม่ถูกปรับลง ความลึกยังเท่ากับตอนไม่มีเครื่องวัด
+  // ขาขึ้นแทบไม่ถูกปรับลง (ไม่ถึง 1 มม.) ความลึกยังตรงกับกล้องเหมือนตอนไม่มีเครื่องวัด
   const plain = (s: string) => (schoolSeries({ ...v(s), gauge: null }, at(s), at(s) + 10 * MIN)[0].level - PRESET.limit) * 100
-  for (const s of ['11:36', '11:53']) assert.ok(Math.abs(depth('14:21', s) - plain(s)) < 0.01, s)
+  for (const s of ['11:36', '11:53']) assert.ok(Math.abs(depth('14:21', s) - plain(s)) < 0.1, `${s} ${depth('14:21', s)} ${plain(s)}`)
   assert.ok(plain('14:21') - depth('14:21') > 1)
-  // ภาพ 13:37 น. น้ำอยู่แถวจุดสูงสุด ภาพ 14:21 น. เห็นน้ำลดแล้ว
-  assert.deepEqual(['13:37', '14:30'].map((s) => compute(v(s)).title), ['น้ำในโรงเรียนทรงตัว', 'น้ำในโรงเรียนกำลังลด'])
+  // เครื่องวัดขึ้นถึงสูงสุดตอน 13:50 น. ภาพ 14:21 น. เห็นน้ำลดแล้ว
+  const said = compute(v('13:37'))
+  assert.match(said.detail, /^สูงสุดราว 13:[34]\d น\./, said.detail)
+  assert.deepEqual(['13:37', '13:55', '14:30'].map((s) => compute(v(s)).title), ['น้ำน่าจะเข้าโรงเรียนแล้ว', 'น้ำในโรงเรียนทรงตัว', 'น้ำในโรงเรียนกำลังลด'])
 })
 
 test('ย้อนดูวันที่ผ่านมา: ใช้ค่าลมที่เก็บไว้จึงยังตรงกับกล้อง และไม่ลากเส้นข้ามช่วงที่ไม่มีข้อมูล', () => {
