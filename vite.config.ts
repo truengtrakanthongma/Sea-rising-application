@@ -29,11 +29,21 @@ const singleFile = (): Plugin => ({
   },
 })
 
+/**
+ * ตัวเลขกับหน่วยอยู่บรรทัดเดียวกันเสมอ ("5 ซม." "14:10 น.") ใส่ช่องว่างแบบไม่ตัดบรรทัดให้ตอน build จะได้เขียนข้อความในโค้ดตามปกติ
+ * ชื่อจุดอย่าง "หน้าอาคาร 2" ห้ามเปลี่ยน เพราะใช้เทียบกับที่บันทึกไว้ในเครื่องและในลิงก์
+ */
+const keepUnits = (): Plugin => ({
+  name: 'keep-units',
+  enforce: 'pre',
+  transform: (code, id) => (/\/app\/src\/.*\.tsx?$/.test(id) ? code.replace(/(?<=[\d}]) (?=(ซม|มม|กม|ชม|ม|น|ธ\.ค|ม\.ค)\.|นาที|ชั่วโมง|เมตร)/g, '\u00a0') : undefined),
+})
+
 // ต้นฉบับอยู่ใน app/ · npm run build คัดลอกผลลัพธ์ไปเป็น index.html ที่โฟลเดอร์หลัก ซึ่ง GitHub Pages ส่งออกตรง ๆ
 export default defineConfig({
   root: 'app',
   base: './',
   define: { __BUILD__: JSON.stringify(BUILD) },
-  plugins: [react(), singleFile()],
+  plugins: [keepUnits(), react(), singleFile()],
   build: { outDir: '../dist', emptyOutDir: true, target: ['chrome87', 'safari14'] },
 })

@@ -3,7 +3,7 @@ import { about, clock, DAY, dayFull, dayShort, DOW_SHORT, extremes, hourOf, metr
 import { firstLevel, isLater, known, LOW_ONLY, NO_WIND, schoolSeries, versus, type View, windCould, WIND_MAX } from './forecast.ts'
 import PlaceTimes from './PlaceTimes.tsx'
 import Scene, { Sky } from './Scene.tsx'
-import { EVENT, MAIN } from './school.ts'
+import { EVENT, MAIN_SAID } from './school.ts'
 import { riskOf, topOf, wordOf } from './status.ts'
 
 const WIND_CM = Math.round(WIND_MAX * 100)
@@ -87,16 +87,16 @@ export default function CalendarTab(v: View) {
         <span className="watch">ต้องระวัง</span>
         <span className="ok">น้ำไม่ถึง</span>
       </p>
-      <p className="fine">ตัวเลขคือระดับน้ำสูงสุดของวันเป็นเมตร เส้นประคือพื้น{MAIN} ({metres(limit)}){days.some((x) => !x.windy) && ' สีจางเหนือน้ำคือส่วนที่ลมอาจดันเพิ่ม เพราะไม่มีข้อมูลลมของวันนั้น'}</p>
-      <p className="most">เดือนนี้สูงสุด <b>{metres(crest.top.level)} เมตร</b> {dayShort(crest.d)} {!crest.windy && <span>ยังไม่รวมลม</span>}</p>
+      <p className="fine">ตัวเลขคือระดับน้ำสูงสุดของวันเป็นเมตร เส้นประคือพื้น{MAIN_SAID} ({metres(limit)}){days.some((x) => !x.windy) && ' สีจางเหนือน้ำคือส่วนที่ลมอาจดันเพิ่ม เพราะไม่มีข้อมูลลมของวันนั้น'}</p>
+      <p className="most">เดือนนี้สูงสุด <b>{metres(crest.top.level)} เมตร</b> <span>{dayShort(crest.d)}</span> {!crest.windy && <span>ยังไม่รวมลม</span>}</p>
       <div className="picked">
         <h2>{dayFull(day.d)}</h2>
         <div className="card"><Sky hour={hourOf(top.t)} /><Scene {...{ depth, places, rough }} later={isLater(top.t, now)} label={`สูงสุด ${about(top.t)}`} calm={!day.windy} peak={day.windy ? null : { cm: depth + WIND_CM, text: 'ถ้าลมแรง' }} hour={hourOf(top.t)} /></div>
-        <p>น้ำสูงสุด{depth > 0.5 ? 'สูง' : 'ต่ำ'}กว่าพื้น{MAIN} อยู่ {Math.max(1, Math.round(Math.abs(depth)))} ซม.</p>
+        <p>น้ำสูงสุด{depth > 0.5 ? 'สูง' : 'ต่ำ'}กว่าพื้น{MAIN_SAID} อยู่ {Math.max(1, Math.round(Math.abs(depth)))} ซม.</p>
         {!day.windy && <p>ตัวเลขนี้ยังไม่รวมลม ลมแรงดันน้ำขึ้นได้อีกถึง {WIND_CM} ซม. {day.d < today ? 'แอปไม่มีข้อมูลลมของวันนั้น จึงบอกความลึกจริงไม่ได้' : !wind ? NO_WIND : 'พยากรณ์ลมมีล่วงหน้าราว 7 วัน กลับมาดูอีกครั้งก่อนถึงวันนั้น'}</p>}
         {day.flood && (
           <>
-            <p>น้ำเริ่มเข้า <b>{about(day.flood.start)} น.</b> สูงสุด <b>{about(day.flood.peakT)} น.</b> ลดหมด <b>{about(day.flood.end)} น.</b></p>
+            <p>น้ำเริ่มเข้า <b>{about(day.flood.start)} น.</b> <span className="whole">สูงสุด <b>{about(day.flood.peakT)} น.</b></span> <span className="whole">ลดหมด <b>{about(day.flood.end)} น.</b></span></p>
             {day.d !== EVENT.day && <p>น้ำ{day.flood.peakT > now && 'จะ'}{versus(day.flood.peak)}</p>}
           </>
         )}

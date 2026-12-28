@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { MAX_PLACES, MAX_UP, type Place, sortPlaces } from './forecast.ts'
-import { MAIN } from './school.ts'
+import { MAIN, MAIN_SAID } from './school.ts'
 import Scene, { Sky } from './Scene.tsx'
 
 const IDEAS = ['โรงอาหาร', 'ห้องพักครู', 'สนามกีฬา']
@@ -28,12 +28,12 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
   return (
     <section>
       <h2>พื้นจุดอื่นในโรงเรียน</h2>
-      <p>เทียบกับพื้น{MAIN} มีได้ {MAX_PLACES} จุด ถ้าเต็มแล้วให้ลบจุดเดิมก่อน</p>
+      <p>เทียบกับพื้น{MAIN_SAID} มีได้ {MAX_PLACES} จุด ถ้าเต็มแล้วให้ลบจุดเดิมก่อน</p>
       {places.length > 0 && <div className="card"><Sky hour={10} /><Scene depth={0} places={places} rough label="น้ำเสมอพื้น" /></div>}
       <ul className="log">
         {places.map((p) => (
           <li key={p.name}>
-            <span><b>{p.name}</b> น้ำ{p.up < 0 ? 'ลึก' : 'ตื้น'}กว่า{MAIN} อยู่ {Math.abs(p.up)} ซม.{p.rim ? ` มีสันกั้นสูง ${p.rim} ซม.` : p.keep ? ' น้ำลดแล้วยังขังตื้น ๆ' : ''}</span>
+            <span><b>{p.name}</b><small>น้ำ{p.up < 0 ? 'ลึก' : 'ตื้น'}กว่า{MAIN_SAID} อยู่ {Math.abs(p.up)} ซม.{p.rim ? ` มีสันกั้นสูง ${p.rim} ซม.` : p.keep ? ' น้ำลดแล้วยังขังตื้น ๆ' : ''}</small></span>
             <button type="button" onClick={() => setPlaces(places.filter((x) => x !== p))} aria-label={`ลบ ${p.name}`}>ลบ</button>
           </li>
         ))}
@@ -60,7 +60,7 @@ export default function Places({ places, setPlaces }: { places: Place[]; setPlac
             </fieldset>
             <fieldset>
               <legend>{low ? 'ลึก' : 'ตื้น'}กว่ากี่ ซม.</legend>
-              <p>วัดสองจุดเวลาใกล้กันแล้วลบกัน เช่น {MAIN} ลึก 25 จุดนี้ {low ? 35 : 5} ให้ใส่ {low ? 10 : 20}</p>
+              <p>วัดสองจุดเวลาใกล้กันแล้วลบกัน เช่น {MAIN_SAID} ลึก 25 จุดนี้ {low ? 35 : 5} ให้ใส่ {low ? 10 : 20}</p>
               <input id="up" inputMode="numeric" value={up} onChange={(e) => setUp(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="เช่น 20" aria-label={`น้ำ${low ? 'ลึก' : 'ตื้น'}กว่า${MAIN}กี่เซนติเมตร`} />
             </fieldset>
             {error && <p className="error" role="alert">{error}</p>}

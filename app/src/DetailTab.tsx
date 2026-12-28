@@ -4,7 +4,7 @@ import { cmText, compute, firstIn, gate, lasting, LOW_ONLY, lowFloods, NO_WIND, 
 import { WIND_GAIN } from './constants.ts'
 import { GAUGE, gaugeFix } from './gauge.ts'
 import { rainLift, rainWord, side, weather } from './rain.ts'
-import { CAUSES, CHECKS, EVENT, EVENT_PLACES, EVENT_TIMES, LATER_CM, MAIN, MAIN_DOOR, MAIN_PATH, PRESET, RAIN_CM_PER_10MM, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
+import { CAUSES, CHECKS, EVENT, EVENT_PLACES, EVENT_TIMES, LATER_CM, MAIN, MAIN_SAID, MAIN_DOOR, MAIN_PATH, PRESET, RAIN_CM_PER_10MM, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import Spots from './Spots.tsx'
 import { bodyWord, topOf } from './status.ts'
 
@@ -156,7 +156,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
 
       <section>
         <h2>ทุกชั่วโมง</h2>
-        <div className="chips">
+        <div className="chips seven">
           {days.map(({ d }) => <button type="button" key={d} aria-pressed={d === day} onClick={() => setDay(d)}>{d === today ? 'วันนี้' : `${DOW_SHORT[thaiDow(d)]} ${thaiDate(d)}`}</button>)}
         </div>
         <table>
@@ -177,7 +177,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
             })}
           </tbody>
         </table>
-        <p className="fine">ระดับน้ำที่โรงเรียน คิดว่าตอนขึ้นช้ากว่าทะเลราว {riseLag(lag)} นาที ตอนสูงสุด {lag} นาที ตอนลดราว {ebbLag(lag)} นาที และรวมฝนแล้ว ความลึกนับที่{MAIN} ฝนคือปริมาณในชั่วโมงนั้น</p>
+        <p className="fine">ระดับน้ำที่โรงเรียน คิดว่าตอนขึ้นช้ากว่าทะเลราว {riseLag(lag)} นาที ตอนสูงสุด {lag} นาที ตอนลดราว {ebbLag(lag)} นาที และรวมฝนแล้ว ความลึกนับที่{MAIN_SAID} ฝนคือปริมาณในชั่วโมงนั้น</p>
       </section>
 
       <section>
@@ -221,7 +221,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
         </dl>
         {places.length > 0 && <h3>พื้นแต่ละจุด เทียบกับ{MAIN}</h3>}
         <dl>
-          {places.map((p) => <Row key={p.name} name={p.name} note={[p.rim && `มีสันกั้นสูง ${p.rim} ซม. น้ำล้นเข้าเมื่อ${MAIN} ลึกราว ${Math.max(0, gate(p))} ซม.`, p.keep && 'น้ำลดแล้วยังขังตื้น ๆ', p.door && `น้ำเข้าห้องเมื่อลึกราว ${p.door} ซม.`].filter(Boolean).join(' ') || undefined}>{p.up < 0 ? 'ต่ำ' : 'สูง'}กว่า {Math.abs(p.up)} ซม.</Row>)}
+          {places.map((p) => <Row key={p.name} name={p.name} note={[p.rim && `มีสันกั้นสูง ${p.rim} ซม. น้ำล้นเข้าเมื่อ${MAIN_SAID} ลึกราว ${Math.max(0, gate(p))} ซม.`, p.keep && 'น้ำลดแล้วยังขังตื้น ๆ', p.door && `น้ำเข้าห้องเมื่อลึกราว ${p.door} ซม.`].filter(Boolean).join(' ') || undefined}>{p.up < 0 ? 'ต่ำ' : 'สูง'}กว่า {Math.abs(p.up)} ซม.</Row>)}
         </dl>
       </section>
 

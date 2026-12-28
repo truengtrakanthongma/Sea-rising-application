@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, metres, MIN, relDay, spansAbove, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
 import { cmText, compute, deepAt, firstLevel, gate, held, isLater, lasting, NO_WIND, offCm, POOLED, roundsOf, roundText, versus, type View, withMain } from './forecast.ts'
 import { atSchool, GAUGE } from './gauge.ts'
@@ -8,13 +8,16 @@ import Measured from './Measured.tsx'
 import PlaceTimes from './PlaceTimes.tsx'
 import { rainLift, weather } from './rain.ts'
 import Scene, { Sky } from './Scene.tsx'
-import { EVENT, LATER_CM, MAIN, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
+import { EVENT, LATER_CM, MAIN, MAIN_SAID, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
 import { riskOf, topOf, wordOf } from './status.ts'
 import type { TabId } from './TideApp.tsx'
 import TimeSlider from './TimeSlider.tsx'
 
 /** นาฬิกาเดินทุกวินาที แยกไว้เพื่อไม่ต้องคำนวณทั้งหน้าใหม่ทุกวินาที */
 const Ticker = () => <span className="live" role="timer" aria-live="off">สด {wallClock(useNow(1000), true)} น.</span>
+
+/** ขึ้นบรรทัดใหม่ตรงช่องว่างระหว่างวลีเท่านั้น ไม่ตัดกลางคำ และตัวเลขอยู่กับคำข้างหน้าเสมอ */
+const Phrases = ({ text }: { text: string }) => <>{text.split(/ (?!\d)/).map((s, i) => <Fragment key={i}>{i > 0 && ' '}<span className="whole">{s}</span></Fragment>)}</>
 
 /** ความสูงของแท่ง 7 วัน เทียบกับระดับทะเล 0–3.6 เมตร */
 const pct = (level: number) => Math.min(100, Math.max(0, (level / 3.6) * 100))
@@ -104,16 +107,16 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={risk === 'ok' ? 'M5 12.500l4.500 4.500L19 7.500' : 'M12 4L2.500 20h19zM12 10v4.500M12 17.300v.2'} /></svg>
           <div>
             <h1>{title}</h1>
-            <p>{waiting ? 'รอสักครู่ กำลังโหลดลมและฝน ตัวเลขยังเปลี่ยนได้' : detail}</p>
+            <p><Phrases text={waiting ? 'รอสักครู่ กำลังโหลดลมและฝน ตัวเลขยังเปลี่ยนได้' : detail} /></p>
           </div>
         </section>
         <div className="readout">
-          <p>{picked === null ? <Ticker /> : `${relDay(t, now)} ${clock(t)} น.`}</p>
+          <p className="when">{picked === null ? <Ticker /> : `${relDay(t, now)} ${clock(t)} น.`}</p>
           <div aria-live="polite">
             {depth > 0.5 || low
               ? <><h2>{depth > 0.5 ? `${MAIN} ` : low.name}ลึก</h2><p className="huge">{cmText(depth > 0.5 ? Math.round(depth) : deepAt(low, depth), rough, isLater(t, now))}<small>ซม.</small></p></>
               : <><p className="huge word">{left[MAIN] ?? (reached ? 'น้ำเริ่มเข้า' : 'น้ำยังไม่เข้า')}</p><p><span>น้ำต่ำกว่าพื้น{MAIN}</span> <span>อยู่ {Math.max(1, Math.round(-depth))} ซม.</span></p></>}
-            {turn && still && turn.t - t < 20 * MIN ? <p className="until">{turn.high ? 'น้ำขึ้นสูงสุดแล้ว' : 'น้ำลงต่ำสุดแล้ว'}</p> : turn && <p className="until"><span>{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำ${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม.`}</span> <span>จนถึง {clock(turn.t)} น.</span></p>}
+            {turn && still && turn.t - t < 20 * MIN ? <p>{turn.high ? 'น้ำขึ้นสูงสุดแล้ว' : 'น้ำลงต่ำสุดแล้ว'}</p> : turn && <p><span>{still ? `น้ำทรงตัว แล้วจะ${turn.high ? 'ขึ้น' : 'ลง'}` : `น้ำ${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม.`}</span> <span>จนถึง {clock(turn.t)} น.</span></p>}
           </div>
         </div>
         <Scene {...{ depth, places, rough, peak, left, hour }} later={isLater(t, now)} label={`${topped ? 'สูงสุด' : ''}${picked === null ? 'ตอนนี้' : ` ${clock(t)} น.`}`.trim()} glide={!drag} />
@@ -205,7 +208,7 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
             )
           })}
         </ul>
-        <p className="fine">เส้นประคือพื้น{MAIN} แท่งแดงคือวันที่น้ำเข้า ตัวเลขบนแท่งคือความลึกราวกี่ ซม. ใต้วันที่คือระดับน้ำสูงสุดเป็นเมตร และเวลาที่น้ำสูงสุด วันสีเหลืองคือน้ำเกือบถึง อาจมีน้ำที่จุดต่ำอย่าง{withMain(places)[0].name}</p>
+        <p className="fine">เส้นประคือพื้น{MAIN_SAID} แท่งแดงคือวันที่น้ำเข้า ตัวเลขบนแท่งคือความลึกราวกี่ ซม. ใต้วันที่คือระดับน้ำสูงสุดเป็นเมตร และเวลาที่น้ำสูงสุด วันสีเหลืองคือน้ำเกือบถึง อาจมีน้ำที่จุดต่ำอย่าง{withMain(places)[0].name}</p>
       </section>
 
       <section className="about">

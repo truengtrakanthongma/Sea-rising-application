@@ -5,7 +5,7 @@ import { gaugeFix } from './gauge.ts'
 import { fetchPastSurge } from './noaa.ts'
 import Places from './Places.tsx'
 import { rainLift } from './rain.ts'
-import { MAIN } from './school.ts'
+import { MAIN, MAIN_SAID } from './school.ts'
 import { Child, K, Marks, Sky, Staff, Water } from './Scene.tsx'
 import { BODY, COMMON_LEVEL } from './status.ts'
 import { newId } from './useLocalStorage.ts'
@@ -69,7 +69,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
       <section>
         <h1>บันทึกน้ำเข้าโรงเรียน</h1>
         <p><b>หลังน้ำลด</b> วัดคราบน้ำที่ขาม้านั่งสีฟ้า อาคาร 5 จากพื้นถึงคราบ แล้วใส่เวลาที่น้ำสูงสุด</p>
-        <p><b>ตอนน้ำท่วม</b> ปักไม้หรือท่อไว้ก่อนที่{MAIN} ตรงที่กล้องวงจรปิดเห็น ทำเครื่องหมายทุก 5 ซม. จากพื้นดิน แล้วอ่านจากกล้อง ไม่ต้องลงน้ำ</p>
+        <p><b>ตอนน้ำท่วม</b> ปักไม้หรือท่อไว้ก่อนที่{MAIN_SAID} ตรงที่กล้องวงจรปิดเห็น ทำเครื่องหมายทุก 5 ซม. จากพื้นดิน แล้วอ่านจากกล้อง ไม่ต้องลงน้ำ</p>
         <form onSubmit={save} noValidate>
           <fieldset>
             <legend>วัดที่ไหน</legend>
@@ -99,7 +99,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
             <div className="stepper">
               <button type="button" onClick={() => setDepth(Math.max(0, depth - 1))} aria-label="ลด 1 เซนติเมตร">−</button>
               <label>
-                <input id="depth" inputMode="numeric" value={depth} onFocus={(e) => e.target.select()} onChange={(e) => setDepth(Math.min(300, Number(e.target.value.replace(/\D/g, ''))))} aria-label="ความลึกเป็นเซนติเมตร" />
+                <input id="depth" inputMode="numeric" value={depth} style={{ width: `calc(${String(depth).length}ch + 6px)` }} onFocus={(e) => e.target.select()} onChange={(e) => setDepth(Math.min(300, Number(e.target.value.replace(/\D/g, ''))))} aria-label="ความลึกเป็นเซนติเมตร" />
                 ซม.
               </label>
               <button type="button" onClick={() => setDepth(Math.min(300, depth + 1))} aria-label="เพิ่ม 1 เซนติเมตร">+</button>

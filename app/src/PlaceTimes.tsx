@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { about, clock, DAY, MIN, type Point, relDay, type Span } from './engine.ts'
 import { cmText, doorText, fallsAt, heldText, isLater, lasting, NO_WIND, offCm, type Place, placeRound, wetSpans, withMain } from './forecast.ts'
-import { MAIN, MAIN_PATH } from './school.ts'
+import { MAIN, MAIN_SAID, MAIN_PATH } from './school.ts'
 
 type Props = {
   now: number
@@ -32,7 +32,7 @@ export default function PlaceTimes({ now, pts, limit, places, rough, blind, wave
         const next = ahead && wetSpans(pts, limit, p).find((s) => s.start > wave.end && s.start < now + 7 * DAY)
         const room = !blind && wet && doorText(p, wet.cm, rough, later)
         return (
-          <li key={p.name} id={`place${i}`} tabIndex={-1}>
+          <li key={p.name} id={`place${i}`} tabIndex={-1} className={wet ? undefined : 'dry'}>
             <h3>{i + 1}. {p.name}</h3>
             {wet && (
               <>
@@ -59,7 +59,7 @@ export default function PlaceTimes({ now, pts, limit, places, rough, blind, wave
             )}
             {!wet && <p>{blind ? NO_WIND : `${near ? 'น้ำอาจถึง ที่คาดไว้ต่ำกว่า' : 'น้ำไม่น่าถึง ยังต่ำกว่า'}${p.rim ? 'สันกั้น' : 'พื้น'}ราว ${Math.max(1, Math.round(short))} ซม.`}</p>}
             {ahead && !blind && <p>{next ? `รอบหน้า ${relDay(next.start, now)} ${about(next.start)}–${about(next.end)} น. ลึกสุด ${cmText(next.cm, rough, isLater(next.peakT, now))} ซม.` : `7 วันข้างหน้าน้ำไม่น่าถึง${wet ? 'อีก' : ''}`}</p>}
-            <p className="fine">{p.name === MAIN ? `นับจากพื้นดิน ลานสีแดงหน้าห้องสูงกว่านั้นราว ${MAIN_PATH} ซม.` : `พื้น${p.up < 0 ? 'ต่ำ' : 'สูง'}กว่า${MAIN} ราว ${Math.abs(p.up)} ซม.${p.rim ? ` มีสันกั้นสูง ${p.rim} ซม. น้ำต้องล้นสันก่อนจึงเข้า` : ''}`}</p>
+            <p className="fine">{p.name === MAIN ? `นับจากพื้นดิน ลานสีแดงหน้าห้องสูงกว่านั้นราว ${MAIN_PATH} ซม.` : `พื้น${p.up < 0 ? 'ต่ำ' : 'สูง'}กว่า${MAIN_SAID} ราว ${Math.abs(p.up)} ซม.${p.rim ? ` มีสันกั้นสูง ${p.rim} ซม. น้ำต้องล้นสันก่อนจึงเข้า` : ''}`}</p>
           </li>
         )
       })}

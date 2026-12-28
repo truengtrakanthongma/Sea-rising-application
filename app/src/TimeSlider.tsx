@@ -37,8 +37,8 @@ export default function TimeSlider({ pts, now, t, limit, real, onPick }: Props) 
         />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <defs><clipPath id="over"><rect width="100" height={Math.max(0, Y(limit))} /></clipPath></defs>
-          <path fill="url(#g-fill)" d={`${line}V100H0z`} />
-          <path fill="url(#g-over)" d={`${line}V100H0z`} clipPath="url(#over)" />
+          <path className="tide" d={`${line}V100H0z`} />
+          <path className="above" d={`${line}V100H0z`} clipPath="url(#over)" />
           <path className="floor" d={`M0 ${Y(limit)}H100`} />
           <path className="line" d={line} />
           <path className="real" d={path(real.filter((p) => p.t >= t0 && p.t <= now))} />

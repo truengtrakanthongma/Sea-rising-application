@@ -40,7 +40,7 @@ function Shot({ p, id, level, cm, still, goal, glide }: ShotProps) {
       </g>
       {shut && <clipPath id={id}><path d={`M${-RULE} ${-TOP}H${wall}V${SOIL}H${-RULE}z`} /></clipPath>}
       <g clipPath={shut ? `url(#${id})` : undefined}><Water y={-Math.max(level, still ? cm : -SOIL - 8)} width={WIDE} size={0.62} glide={glide} /></g>
-      <path d={`${ground}V${SOIL + 1}H${-RULE - 1}z`} fill="url(#g-ground)" />
+      <path className="soil" d={`${ground}V${SOIL + 1}H${-RULE - 1}z`} />
       <path className="edge" d={ground} />
       {front && <g className="art">{front}</g>}
       {!cm && level <= 0 && level > 2 - SOIL && !floor.startsWith('V') && <path className="reach" d={`M${2 - RULE} ${-level}H113`} />}
