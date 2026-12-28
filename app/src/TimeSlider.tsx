@@ -1,5 +1,5 @@
 import { type PointerEvent, useRef } from 'react'
-import { clock, DAY, HOUR, MIN, type Point, relDay, startOfDay } from './engine.ts'
+import { DAY, dayTime, HOUR, MIN, type Point, relDay, startOfDay } from './engine.ts'
 
 type Props = { pts: Point[]; now: number; t: number; limit: number; real: Point[]; onPick: (t: number) => void }
 
@@ -33,7 +33,7 @@ export default function TimeSlider({ pts, now, t, limit, real, onPick }: Props) 
       <div className="track" ref={box} onPointerDown={move} onPointerMove={move}>
         <input
           type="range" min={t0} max={t1} step={10 * MIN} value={t} onChange={(e) => onPick(Number(e.target.value))}
-          aria-label="เลื่อนดูเวลาอื่น" aria-valuetext={`${relDay(t, now)} ${clock(t)} น.`}
+          aria-label="เลื่อนดูเวลาอื่น" aria-valuetext={dayTime(t, now)}
         />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <defs><clipPath id="over"><rect width="100" height={Math.max(0, Y(limit))} /></clipPath></defs>
@@ -42,13 +42,16 @@ export default function TimeSlider({ pts, now, t, limit, real, onPick }: Props) 
           <path className="floor" d={`M0 ${Y(limit)}H100`} />
           <path className="line" d={line} />
           <path className="real" d={path(real.filter((p) => p.t >= t0 && p.t <= now))} />
-          {days.slice(1).map((d) => <path key={d} className="split" d={`M${X(d)} 0V100`} />)}
+          {days.filter((d) => X(d) > 3 && X(d) < 97).map((d) => <path key={d} className="split" d={`M${X(d)} 0V100`} />)}
         </svg>
         <i className="needle" style={{ left: `${X(t)}%` }} />
         <i className="knob" style={{ left: `${X(t)}%`, top: `${Y(at.level)}%` }} />
       </div>
       <div className="daynames">
-        {days.map((d) => <span key={d} style={{ width: `${X(Math.min(t1, d + DAY)) - X(d)}%` }}>{days.length > 4 ? relDay(d, now).split(' ').slice(0, 2).join(' ') : relDay(d, now)}</span>)}
+        {days.map((d) => {
+          const [from, to] = [Math.max(t0, d), Math.min(t1, d + DAY)]
+          return <span key={d} style={{ width: `${X(to) - X(from)}%` }}>{to - from < DAY / 4 ? '' : days.length > 4 ? relDay(d, now).split(' ').slice(0, 2).join(' ') : relDay(d, now)}</span>
+        })}
       </div>
     </div>
   )

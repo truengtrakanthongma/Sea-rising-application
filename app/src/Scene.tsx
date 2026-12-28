@@ -1,5 +1,5 @@
 /** ภาพโรงเรียน: ทะเล → พื้นแต่ละจุด มีเส้นระดับน้ำเส้นเดียวพาดทั้งภาพ น้ำ พื้น ไม้วัด และนักเรียนใช้สเกลเดียวกัน (นักเรียนสูง 120 ซม.) */
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Bench, Bicycle, Desk, Door, Goods, Scooter, Sink } from './Art.tsx'
 import { cmText, deepAt, held, type Place, POOLED, sortPlaces } from './forecast.ts'
 import { MAIN } from './school.ts'
@@ -78,14 +78,16 @@ export const Child = () => (
   </g>
 )
 
+/** ไม้วัดสูงกี่ ซม. */
+const TALL = 128
 /** ไม้วัดระดับน้ำ ขีดละ 10 ซม. ตัวเลขแยกเป็น Marks เพื่อวางไว้หน้าน้ำ จะได้อ่านออกแม้จมอยู่ */
-export const Staff = ({ top = 128 }: { top?: number }) => (
+export const Staff = ({ top = TALL }: { top?: number }) => (
   <g className="staff">
     <rect x="-21.500" y={-top * K} width="36.500" height={top * K} rx="6" />
     {Array.from({ length: Math.floor(top / 10) }, (_, i) => <path key={i} d={`M15 ${-(i + 1) * 10 * K}h${i % 2 ? -9 : -5}`} />)}
   </g>
 )
-export const Marks = ({ top = 128 }: { top?: number }) => (
+export const Marks = ({ top = TALL }: { top?: number }) => (
   <g className="staff">{[20, 40, 60, 80, 100, 120].filter((n) => n < top).map((n) => <text key={n} x="3" y={-n * K + 4} textAnchor="end">{n}</text>)}</g>
 )
 
@@ -176,7 +178,7 @@ export default function Scene({ depth, places, rough, later = false, label, peak
   const pin = under ? sea - 15 : Math.max(sea, line === null ? 0 : line + 11)
 
   return (
-    <div className={`scene ${phaseOf(hour)}`}>
+    <div className={`scene ${phaseOf(hour)}`} style={{ '--head': `${((base - TALL * K) / W) * 100}%` } as CSSProperties}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`ภาพระดับน้ำที่โรงเรียน ${label} ${said}${peak ? ` ${peak.text}` : ''}`}>
         <linearGradient id="g-haze" x1="0" y1="0" x2="0" y2="1"><stop className="clear" offset="0" /><stop className="haze" offset="1" /></linearGradient>
         <Orb hour={hour} />

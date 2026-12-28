@@ -229,7 +229,8 @@ export const clock = (t: number) => th(Math.round(t / MIN) * MIN).toISOString().
 /** เวลาตอนนี้ ไม่ปัดขึ้น จึงตรงกับนาฬิกาของผู้ใช้ */
 export const wallClock = (t: number, seconds = false) => th(t).toISOString().slice(11, seconds ? 19 : 16)
 /** เวลาน้ำท่วมคลาดได้หลายนาทีอยู่แล้ว ปัดเป็น 5 นาทีเพื่อไม่ให้ดูแม่นเกินจริง */
-export const about = (t: number) => clock(Math.round(t / (5 * MIN)) * 5 * MIN)
+export const round5 = (t: number) => Math.round(t / (5 * MIN)) * 5 * MIN
+export const about = (t: number) => clock(round5(t))
 export const dayShort = (t: number) => `${DOW_SHORT[thaiDow(t)]} ${thaiDate(t)} ${MON[th(t).getUTCMonth()]}`
 export const dayFull = (t: number) => `วัน${DOW[thaiDow(t)]}ที่ ${thaiDate(t)} ${MON[th(t).getUTCMonth()]} ${th(t).getUTCFullYear() + 543}`
 export const monthName = (t: number) => `${MON_FULL[th(t).getUTCMonth()]} ${th(t).getUTCFullYear() + 543}`
@@ -238,6 +239,9 @@ export const relDay = (t: number, now: number) => {
   const d = Math.round((startOfDay(t) - startOfDay(now)) / DAY)
   return d === 0 ? 'วันนี้' : d === 1 ? 'พรุ่งนี้' : d === -1 ? 'เมื่อวาน' : dayShort(t)
 }
+/** วันและเวลาอย่างที่บอกผู้ใช้ ปัดก่อนแล้วจึงดูว่าเป็นวันไหน ไม่อย่างนั้น 23:59 น. ของพรุ่งนี้กลายเป็น "พรุ่งนี้ 00:00 น." ซึ่งเร็วไปหนึ่งวัน */
+export const aboutDay = (t: number, now: number) => relDay(round5(t), now)
+export const dayTime = (t: number, now: number) => `${aboutDay(t, now)} ${about(t)} น.`
 /** ค่าจาก <input type="datetime-local"> ถือเป็นเวลาไทยเสมอ */
 export const fromInput = (s: string) => Date.parse(`${s}:00+07:00`)
 

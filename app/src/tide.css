@@ -4,6 +4,8 @@
  */
 :root {
   color-scheme: light dark;
+  /* หน้ากว้างเท่านี้ จอคอมพิวเตอร์ที่เตี้ยแคบลงอีก เวลาของวันนี้และพรุ่งนี้จะได้ไม่ถูกเมนูบัง */
+  --col: 560px;
   --paper: light-dark(#ffffff, #07171e);
   --ink: light-dark(#0a2530, #eaf4f5);
   --soft: light-dark(#52686f, #9fb8bf);
@@ -34,7 +36,7 @@ a { color: inherit; }
 small { font-size: 16px; }
 /* คำสุดท้ายไม่ตกไปอยู่บรรทัดใหม่คำเดียว */
 p, small, dt, dd, h1, h2, h3, li { text-wrap: pretty; }
-main { max-width: 560px; margin: 0 auto; padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+main { max-width: var(--col); margin: 0 auto; padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 section { padding: 48px var(--edge) 0; }
 .fine, .hint { color: var(--soft); font-size: 16px; line-height: 1.55; }
 .paints { position: absolute; width: 0; height: 0; }
@@ -50,7 +52,7 @@ input { min-height: 56px; padding: 8px 18px; border: 0; border-radius: 16px; bac
 input::placeholder { color: var(--soft); opacity: 1; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 
-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 560px; margin: 0 auto; padding: 10px var(--edge) 0; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: var(--col); margin: 0 auto; padding: 10px var(--edge) 0; }
 header p, header button { white-space: nowrap; }
 header button { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 0 4px 16px; border-radius: 0; background: none; font-size: 16px; }
 header svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -68,23 +70,26 @@ header + main > section:first-child { padding-top: 26px; }
 .sky .dusk { background: linear-gradient(#1b2b50, #634570 42%, #d9705c 72%, #ffc27a); }
 .sky .night { background: linear-gradient(#040f1d, #0a2338 45%, #1a4a61); }
 .stage > :not(.sky) { position: relative; }
+/* --head = ที่ว่างเหนือไม้วัด ตัดออกให้ไม้วัดอยู่ใต้ตัวหนังสือพอดี เวลาของพรุ่งนี้จึงเห็นได้โดยไม่ต้องเลื่อน */
+.stage .scene { margin-top: calc(3px - var(--head)); }
 
-.notice { display: flex; gap: 12px; align-items: center; margin: 0 var(--edge); padding: 10px 16px; border-radius: 16px; background: #073549; }
+.notice { display: flex; gap: 12px; align-items: center; margin: 0 var(--edge); padding: 8px 16px; border-radius: 16px; background: #073549; }
 .notice.watch { background: var(--gold); color: var(--ongold); }
 .notice.flood { background: var(--alarm); }
 .notice svg { flex: none; width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .notice h1 { font-size: 20px; line-height: 1.35; }
 .notice p { font-size: 16px; line-height: 1.4; }
 
-.readout { position: relative; padding: 12px var(--edge) 4px; font-size: 17px; line-height: 1.4; }
+.readout { position: relative; padding: 8px var(--edge) 0; font-size: 17px; line-height: 1.4; }
 .readout span, .most span, .whole { display: inline-block; }
 .readout h2 { margin: 0; font-size: 20px; line-height: 1.3; }
 /* เวลาอยู่ชิดขอบขวา บรรทัดเดียวกับชื่อจุด */
 .when { float: right; margin: 1px 0 0 14px; }
 
-.huge { font-size: 72px; line-height: 1; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; margin: 0 0 4px -3px; white-space: nowrap; }
+.huge { font-size: 72px; line-height: 1; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; margin: 0 0 2px -3px; white-space: nowrap; }
 .huge small { font-size: 22px; font-weight: 400; letter-spacing: 0; margin-left: 6px; }
-.huge.word { font-size: 40px; line-height: 1.35; letter-spacing: -.01em; margin: 8px 0 0; }
+/* วรรณยุกต์สูง ต้องเว้นจากชื่อจุดข้างบน */
+.huge.word { font-size: 40px; line-height: 1.3; letter-spacing: -.01em; margin: 3px 0 0; }
 
 /* ภาพโรงเรียน ท้องฟ้าจางลงตรงระดับน้ำ ให้เส้นน้ำตัดชัด */
 .scene { --haze: #e3f3ef; --far: #a9d3d8; --mark: #d5321f; position: relative; margin-top: auto; }
@@ -164,18 +169,21 @@ header + main > section:first-child { padding-top: 26px; }
 .art .sign.yellow text { fill: #2b1f00; }
 
 /* แผ่นควบคุมเวลา */
-.sheet { position: relative; z-index: 2; margin-top: -28px; padding: 10px var(--edge) 0; background: var(--paper); }
+.sheet { position: relative; z-index: 2; margin-top: -32px; padding: 6px var(--edge) 0; background: var(--paper); }
 /* ปุ่มเลือกแบบแท็บ: ไม่มีกล่อง ตัวที่เลือกอยู่เข้มกว่าและมีขีดใต้ */
-.times, .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+/* ช่องเดียวกันทุกแถว เวลาชนิดเดียวกันของวันนี้และพรุ่งนี้จึงอยู่ตรงกัน ช่องแรกกว้างกว่าเพราะบอกวันที่ */
+.times { display: grid; grid-template-columns: minmax(0, 1.14fr) repeat(4, minmax(0, 1fr)); row-gap: 2px; align-items: start; }
 .times button, .seg button, .chips button { position: relative; padding: 6px 0; border-radius: 0; background: none; color: var(--soft); }
-.times button { display: flex; flex-direction: column; align-self: stretch; padding: 6px 0 4px; font-size: 16px; line-height: 1.35; text-align: left; }
-.times b { display: block; font-size: 22px; line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--ink); }
-.times small { display: block; font-size: 14px; line-height: 1.3; }
+.times button, .times p { min-height: 53px; padding: 0 0 7px; color: var(--soft); font-size: 15px; line-height: 20px; text-align: left; white-space: nowrap; }
+.times button { display: flex; flex-direction: column; }
+.times b { display: block; font-size: 21px; line-height: 26px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.times p { font-size: 14px; }
+.times p b { font-size: 17px; letter-spacing: 0; }
+.times small { margin: -2px 0 -3px; font-size: 14px; line-height: 17px; }
 .times [aria-pressed='true'], .seg [aria-pressed='true'], .chips [aria-pressed='true'] { background: none; color: var(--ink); font-weight: 600; }
 .times [aria-pressed='true']::after, .seg [aria-pressed='true']::after, .chips [aria-pressed='true']::after { content: ''; position: absolute; left: 0; bottom: 0; width: 28px; height: 4px; border-radius: 2px; background: var(--water); }
-/* ของแถวเวลาห้อยจากภาพด้านบน เพราะภาพแสดงเวลาที่เลือก */
-.times [aria-pressed='true']::after { top: -10px; bottom: auto; border-radius: 0 0 2px 2px; }
-.slider { margin: 14px calc(-1 * var(--edge)) 0; }
+.slider { margin: 10px calc(-1 * var(--edge)) 0; }
 .track { position: relative; height: 108px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
 .track svg { display: block; width: 100%; height: 100%; }
 .track path { vector-effect: non-scaling-stroke; }
@@ -206,8 +214,11 @@ header + main > section:first-child { padding-top: 26px; }
 .legs svg { width: 28px; height: 28px; padding: 6px; border-radius: 50%; fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; background: var(--water); }
 .legs .down svg { background: var(--tint); stroke: var(--ink); }
 .legs p { line-height: 1.5; }
+/* ช่วงที่ผ่านไปแล้วสีจางกว่า */
+.legs .past { color: var(--soft); }
+.legs .past svg { background: none; box-shadow: inset 0 0 0 2px var(--line); stroke: var(--soft); }
 .turns { margin-top: 10px; }
-.turns li { display: grid; grid-template-columns: 5.5em 1fr; gap: 12px; align-items: baseline; padding: 12px 0; }
+.turns li { display: grid; grid-template-columns: 25% 1fr; align-items: baseline; padding: 12px 0; }
 .turns b { font-variant-numeric: tabular-nums; }
 .turns small { display: block; color: var(--soft); }
 
@@ -228,6 +239,10 @@ header + main > section:first-child { padding-top: 26px; }
 .keys span::before { content: ''; display: inline-block; width: 22px; margin-right: 8px; }
 .keys .fill::before { height: 14px; border-top: 3px solid #7fe0e0; border-radius: 4px; background: #0a7f95; vertical-align: -2px; }
 .keys .dash::before { border-top: 3px dashed var(--alarm-ink); vertical-align: 5px; }
+.keys .floor::before { border-top: 3px dotted var(--alarm-ink); vertical-align: 5px; }
+.keys .gauge::before { border-top: 4px solid var(--ink); border-radius: 2px; vertical-align: 5px; }
+.sheet .keys { margin-top: 10px; }
+.keys + .hint { margin-top: 4px; }
 .levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 14px; margin: 14px 0 20px; }
 .levels button { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 16px; background: none; font-size: 16px; line-height: 1.45; text-align: left; }
 .levels svg { display: block; width: 100%; margin-bottom: 10px; border-radius: 16px; background: #e6f2f5; }
@@ -250,11 +265,13 @@ header + main > section:first-child { padding-top: 26px; }
 .rounds { margin-top: 6px; }
 .rounds > li { padding: 22px 0; outline: 0; scroll-margin-top: 4px; }
 .rounds p { font-size: 16px; line-height: 1.55; }
-.rounds dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 6px 0 14px; }
-.rounds dl > div { display: block; padding: 0; border: 0; }
-.rounds dt { display: block; color: var(--soft); font-size: 16px; line-height: 1.4; }
-.rounds dd { max-width: none; text-align: left; line-height: 1.4; }
+.four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 6px 0 14px; }
+dl.four > div { display: block; padding: 0; border: 0; }
+.four dt { display: block; color: var(--soft); font-size: 16px; line-height: 1.4; }
+.four dd { max-width: none; text-align: left; line-height: 1.4; }
+.sum-up p + p { margin-top: 10px; }
 .rounds .dry { padding: 14px 0; }
+h2 + .rounds { margin-top: -8px; }
 .bars { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 0 0 10px; font-variant-numeric: tabular-nums; text-align: center; }
 .bars li { container-type: inline-size; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .bars b { font-size: 16px; line-height: 1.4; font-weight: 400; }
@@ -326,7 +343,7 @@ th small { display: block; font-size: 14px; line-height: 1.2; }
 .phones a { display: grid; grid-template-columns: 4em 1fr; align-items: center; gap: 12px; min-height: 58px; padding: 8px 0; text-decoration: none; }
 .phones b { font-size: 22px; line-height: 1.3; font-variant-numeric: tabular-nums; text-decoration: underline 1px; text-underline-offset: 6px; }
 
-.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 6px 0 14px; text-align: center; font-size: 14px; line-height: 1.45; color: var(--soft); font-variant-numeric: tabular-nums; }
+.week { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 6px 0 14px; text-align: center; font-size: 14px; line-height: 1.45; color: var(--soft); font-variant-numeric: tabular-nums; }
 .week li > * { display: block; }
 .week em { height: 30px; font-style: normal; font-size: 18px; font-weight: 600; line-height: 1.4; }
 .week .flood em { color: var(--alarm-ink); }
@@ -336,7 +353,8 @@ th small { display: block; font-size: 14px; line-height: 1.2; }
 .tank i { position: absolute; left: calc(50% - 9px); width: 18px; bottom: 0; border-radius: 9px; background: var(--water); }
 .watch .tank i { background: var(--gold); }
 .flood .tank i { background: var(--alarm); }
-.tank u { position: absolute; left: 0; right: 0; border-top: 2px dotted var(--ink); }
+/* พื้นหน้าอาคาร 2 เส้นเดียวยาวตลอดทั้ง 7 วัน แถบวัดสูง 140px อยู่ใต้ตัวเลขสูง 30px */
+.week::after { content: ''; position: absolute; left: 0; right: 0; top: calc(30px + 140px * (1 - var(--floor))); border-top: 2px dotted var(--ink); }
 
 .about p { margin-bottom: 12px; }
 .about a { font-weight: 600; }
@@ -374,6 +392,15 @@ details p + p { margin-top: 10px; }
 .picked { margin-top: 44px; }
 .card { position: relative; overflow: hidden; border-radius: 16px; margin: 12px 0 14px; color: #fff; }
 
+/* สี่เวลาของวันนั้น ช่องตรงกับช่องเวลาของแต่ละจุดด้านล่าง */
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; color: var(--soft); font-size: 16px; line-height: 1.4; }
+.steps b { display: block; color: var(--ink); font-size: 22px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.steps small, .four small { display: block; font-size: 14px; }
+.four small { color: var(--soft); font-weight: 400; }
+.picked .turns { margin-top: 4px; }
+.picked h2 ~ h2 { margin-top: 32px; }
+article + p { margin-top: 24px; }
+
 /* บันทึก */
 form { display: grid; gap: 32px; margin-top: 28px; }
 fieldset { border: 0; }
@@ -389,8 +416,9 @@ legend { padding: 0; margin-bottom: 10px; }
 .stepper button { min-height: 56px; padding: 0; border-radius: 28px; font-size: 28px; line-height: 1; }
 .stepper label { display: flex; justify-content: center; align-items: baseline; gap: 6px; }
 .stepper input { padding: 0; border-radius: 0; background: none; text-align: center; font-size: 40px; line-height: 1.2; font-weight: 600; }
-.ideas { display: flex; flex-wrap: wrap; gap: 8px; }
-.ideas button { min-height: 46px; padding: 6px 16px; border-radius: 23px; font-size: 16px; }
+/* สองช่องเท่ากัน ขอบตรงกันทุกแถว */
+.ideas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ideas button { min-height: 46px; padding: 6px 8px; border-radius: 23px; font-size: 16px; line-height: 1.35; }
 .ideas + p { margin-top: 10px; }
 #when, #lag, #place, #up { width: 100%; margin-top: 10px; }
 .error { color: var(--alarm-ink); font-weight: 600; }
@@ -404,7 +432,7 @@ legend { padding: 0; margin-bottom: 10px; }
 .undo { margin-top: 12px; }
 
 /* เมนูติดขอบล่าง ส่วนที่ยื่นลงไปกันเนื้อหาโผล่ใต้เมนูในมือถือที่แถบที่อยู่ลอยอยู่ด้านล่าง */
-nav { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 max(8px, calc(50% - 280px)) env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--paper); }
+nav { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 max(8px, calc(50% - var(--col) / 2)) env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--paper); }
 nav::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 120px; background: inherit; }
 nav button { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 60px; padding: 5px 0; border-radius: 0; background: none; color: var(--soft); font-size: 14px; line-height: 1.35; }
 nav button[aria-current] { color: var(--ink); font-weight: 600; }
@@ -414,6 +442,9 @@ nav [aria-current] svg { stroke: var(--water); stroke-width: 2.2; }
 .toast { position: fixed; left: var(--edge); right: var(--edge); bottom: calc(78px + env(safe-area-inset-bottom)); max-width: 400px; margin: 0 auto; padding: 12px 20px; border-radius: 16px; background: var(--ink); color: var(--paper); text-align: center; visibility: hidden; opacity: 0; z-index: 6; }
 .toast.on { visibility: visible; opacity: 1; transition: opacity .2s; }
 
+@media (min-width: 600px) {
+  :root { --col: clamp(400px, calc((100vh - 409px) / .9), 560px); }
+}
 @media (max-width: 400px) {
   .pin { padding-inline: 8px; font-size: 14.500px; }
   .huge { font-size: 66px; }
@@ -444,7 +475,11 @@ nav [aria-current] svg { stroke: var(--water); stroke-width: 2.2; }
   .cal em { font-size: 13.500px; }
   .levels .wet strong { font-size: 24px; }
   .levels button { font-size: 15px; }
-  .times b { font-size: 20px; }
+  .times { grid-template-columns: minmax(0, 1.24fr) repeat(4, minmax(0, 1fr)); }
+  .times b { font-size: 18px; }
+  .times button { font-size: 14px; }
+  .times p { font-size: 12px; }
+  .times p b { font-size: 15px; }
   .key { gap: 2px 12px; font-size: 15px; }
   .week { margin-inline: -6px; font-size: 13px; }
   .chips.seven button { font-size: 15px; }

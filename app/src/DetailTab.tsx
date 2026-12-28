@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import { about, clock, DAY, dayFull, dayShort, departureAt, DOW_SHORT, ebbLag, HOUR, levelAt, metres, MIN, relDay, riseLag, seasonAt, seaTime, type Span, spreadOut, startOfDay, thaiDate, thaiDow, tideAt, wideCm } from './engine.ts'
-import { cmText, compute, firstIn, gate, lasting, LOW_ONLY, lowFloods, NO_WIND, placeFloods, schoolSeries, versus, type View, withMain } from './forecast.ts'
+import { cmText, compute, fallsAt, firstIn, gate, lasting, LOW_ONLY, lowFloods, NO_WIND, placeFloods, schoolSeries, speedAt, STILL, versus, type View, withMain } from './forecast.ts'
 import { WIND_GAIN } from './constants.ts'
 import { GAUGE, gaugeFix } from './gauge.ts'
 import { rainLift, rainWord, side, weather } from './rain.ts'
@@ -41,9 +41,12 @@ export default function DetailTab(v: View & { waiting: boolean }) {
   const here = parts(now)
   const lows = useMemo(() => (blind ? [] : Array.from({ length: 7 }, (_, i) => today + i * DAY).filter((d) => !floods.some((f) => startOfDay(f.peakT) === d)).map((d) => ({ d, spots: lowFloods(pts, { limit, places }, d) })).filter((x) => x.spots.length)), [blind, today, floods, pts, limit, places])
   const depth = Math.round((here.all - limit) * 100)
-  const speed = Math.round((parts(now + HOUR / 2).all - parts(now - HOUR / 2).all) * 100)
+  const speed = speedAt(pts, now)
 
-  const next = floods.filter((s) => s.end > now && s.start < now + 7 * DAY)
+  /** น้ำท่วมของวันนี้ที่ลดหมดแล้ว ยังอยู่ในรายการจนเที่ยงคืน */
+  const listed = floods.filter((s) => (s.end > now || s.peakT >= today) && s.start < now + 7 * DAY)
+  const coming = listed.some((s) => s.end > now)
+  const over = listed.some((s) => s.end <= now)
   const days = Array.from({ length: 7 }, (_, i) => today + i * DAY).map((d) => ({ d, top: topOf(pts, turns, d), sky: weather(rain, d, d + DAY) }))
   const hours = useMemo(() => {
     const all = schoolSeries({ wind, rain, gauge, lag }, day - HOUR, day + DAY).filter((p) => (p.t - day) % HOUR === 0 && p.t < day + DAY)
@@ -83,7 +86,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
         <h2>ตอนนี้</h2>
         <dl>
           <Row name={MAIN} note={depth > 0 ? bodyWord(depth) : 'น้ำยังต่ำกว่าพื้น'}>{depth > 0 ? `ลึก ${cmText(depth, rough)} ซม.` : `ต่ำกว่า ${Math.max(1, -depth)} ซม.`}</Row>
-          <Row name="น้ำที่โรงเรียน">{Math.abs(speed) < 2 ? 'ทรงตัว' : `${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม.`}</Row>
+          <Row name="น้ำที่โรงเรียน">{Math.abs(speed) < STILL ? 'ทรงตัว' : `${speed > 0 ? 'ขึ้น' : 'ลง'}ชั่วโมงละ ${Math.abs(speed)} ซม.`}</Row>
           <Row name="ระดับทะเล" note="เหนือระดับน้ำลงต่ำที่สุด">{metres(levelAt(now, wind))} ม.</Row>
         </dl>
       </section>
@@ -109,18 +112,18 @@ export default function DetailTab(v: View & { waiting: boolean }) {
       )}
 
       <section>
-        <h2>น้ำท่วมใน 7 วันข้างหน้า</h2>
-        {!next.length && <p>{blind ? NO_WIND : lows.length ? `น้ำไม่น่าเข้า${MAIN}` : 'ยังไม่มีรอบที่น้ำน่าจะเข้าโรงเรียน'}</p>}
-        {next.map((f) => {
+        <h2>น้ำท่วม{over ? 'วันนี้และ' : 'ใน'} 7 วันข้างหน้า</h2>
+        {listed.map((f) => {
           const storm = weather(rain, f.start - 3 * HOUR, f.end)
           const more = lift(f.peakT)
           const spots = placeFloods(pts, { limit, places: withMain(places) }, f)
           return (
             <article key={startOfDay(f.peakT)}>
-              <h3>{named(f.peakT, now)}</h3>
+              <h3>{named(f.peakT, now)}{f.end <= now && ' น้ำลดหมดแล้ว'}</h3>
               <dl>
                 <Row name="น้ำเริ่มเข้าโรงเรียน" note={firstIn(spots)}>{about(f.start)} น.</Row>
                 <Row name="สูงสุด" note={startOfDay(f.peakT) === EVENT.day ? undefined : versus(f.peak)}>{about(f.peakT)} น.</Row>
+                <Row name="น้ำเริ่มลง">{about(Math.min(fallsAt(pts, f), f.end))} น.</Row>
                 <Row name="น้ำลดหมด">{about(f.end)} น.</Row>
                 <Row name="ท่วมนาน">{lasting(Math.round((f.end - f.start) / (10 * MIN)) * 10 * MIN)}</Row>
                 {storm && <Row name="ฝนช่วงน้ำท่วม" note={more.hi - more.mid >= 1 ? `ถ้าตกมากสุดตามพยากรณ์ น้ำจะสูงขึ้นอีก ${Math.round(more.hi - more.mid)} ซม.` : undefined}>{mmText(storm)}</Row>}
@@ -130,6 +133,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
             </article>
           )
         })}
+        {!coming && <p>{over && 'หลังจากนี้'}{blind ? NO_WIND : lows.length ? `น้ำไม่น่าเข้า${MAIN_SAID}` : 'ยังไม่มีรอบที่น้ำน่าจะเข้าโรงเรียน'}</p>}
         {lows.map(({ d, spots }) => (
           <article key={d}>
             <h3>{named(d, now)}</h3>
@@ -137,7 +141,7 @@ export default function DetailTab(v: View & { waiting: boolean }) {
             <Spots spots={spots} rough={rough} now={now} blind={blind} />
           </article>
         ))}
-        {next.length + lows.length > 0 && <p className="fine">ความลึกวันนี้คลาดได้ราว ±{rough ? ROUGH_CM : READ_CM} ซม. วันต่อ ๆ ไปราว ±{LATER_CM} ซม. เวลาคลาดได้ราว ±{ROUGH_MIN} นาที</p>}
+        {listed.length + lows.length > 0 && <p className="fine">ความลึกวันนี้คลาดได้ราว ±{rough ? ROUGH_CM : READ_CM} ซม. วันต่อ ๆ ไปราว ±{LATER_CM} ซม. เวลาคลาดได้ราว ±{ROUGH_MIN} นาที</p>}
       </section>
 
       <section>
@@ -211,12 +215,12 @@ export default function DetailTab(v: View & { waiting: boolean }) {
       <section>
         <h2>ค่าที่แอปใช้กับโรงเรียน</h2>
         <dl>
-          <Row name="ที่มาของค่า">{rough ? 'ลำดับจากครู ความลึกกะจากภาพ 26 และ 27 ธ.ค.' : 'วัดจริงที่โรงเรียน'}</Row>
+          <Row name="ที่มาของค่า" note={rough ? 'ลำดับที่น้ำเข้าจากครู ความลึกกะจากภาพวันที่ 26 และ 27 ธ.ค.' : undefined}>{rough ? 'ค่าประมาณ' : 'วัดจริงที่โรงเรียน'}</Row>
           <Row name={`น้ำเข้า${MAIN} เมื่อน้ำสูง`} note={`นับจากพื้นดินหน้าอาคาร ลานสีแดงหน้าห้องสูงกว่าราว ${MAIN_PATH} ซม. น้ำเข้าห้องเมื่อลึกราว ${MAIN_DOOR} ซม.`}>{metres(limit)} ม.</Row>
           <Row name="น้ำขึ้นช้ากว่าทะเล" note="เทียบจากกล้องวงจรปิด 27 ธ.ค. เวลา 10:54 11:36 และ 11:53 น.">ราว {riseLag(lag)} นาที</Row>
-          <Row name={`หน้าอาคาร 2 ลึกเกิน ${wideCm(limit)} ซม. แล้วขึ้นช้าลง`} note="น้ำแผ่เข้าใต้อาคารและข้ามถนน ทะเลขึ้น 4 ซม. น้ำในโรงเรียนขึ้นราว 1 ซม. เทียบจากกล้องวงจรปิด 27 ธ.ค. เวลา 11:53 กับ 13:37 น.">เหลือ 1 ใน 4</Row>
           <Row name="น้ำสูงสุดช้ากว่าทะเล" note="ครูบอกว่า 26 ธ.ค. น้ำยังขึ้นตอน 13:08 และเริ่มลดก่อน 13:28 น.">{lag} นาที</Row>
           <Row name="น้ำลดช้ากว่าทะเล" note="เทียบจากกล้องวงจรปิด 26 ธ.ค. เวลา 13:37 กับ 14:46 น.">ราว {ebbLag(lag)} นาที</Row>
+          <Row name={`น้ำลึกเกิน ${wideCm(limit)} ซม. แล้วขึ้นช้าลง`} note={`ที่${MAIN_SAID} เพราะน้ำแผ่เข้าใต้อาคารและข้ามถนน ทะเลขึ้น 4 ซม. น้ำในโรงเรียนขึ้นราว 1 ซม. เทียบจากกล้องวงจรปิด 27 ธ.ค. เวลา 11:53 กับ 13:37 น.`}>เหลือ 1 ใน 4</Row>
           <Row name="ฝน 10 มม. ทำให้น้ำสูงขึ้น" note="เฉพาะตอนทะเลหนุนจนน้ำระบายไม่ออก">{RAIN_CM_PER_10MM} ซม.</Row>
         </dl>
         {places.length > 0 && <h3>พื้นแต่ละจุด เทียบกับ{MAIN}</h3>}

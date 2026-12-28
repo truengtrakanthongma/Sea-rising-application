@@ -131,7 +131,7 @@ export default function RecordTab({ entries, setEntries, wind, rain, gauge, lag,
 
       <section>
         <h2>ที่บันทึกไว้</h2>
-        {!entries.length && <p>{fromShare ? 'ตอนนี้ใช้ข้อมูลจากลิงก์ที่มีคนส่งให้' : 'ยังไม่มี ตอนนี้ใช้ค่าที่กะจากภาพวันที่ 26 ธ.ค.'}</p>}
+        {!entries.length && <p>{fromShare ? 'ตอนนี้ใช้ข้อมูลจากลิงก์ที่มีคนส่งให้' : 'ยังไม่มี ตอนนี้ใช้ค่าที่กะจากภาพวันที่ 26 และ 27 ธ.ค.'}</p>}
         <ul className="log">
           {entries.map((e) => (
             <li key={e.id}>

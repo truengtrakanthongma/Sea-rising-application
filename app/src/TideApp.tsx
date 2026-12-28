@@ -100,7 +100,8 @@ export default function TideApp() {
   async function share() {
     // ค่าตั้งต้นอยู่ในแอปแล้ว ลิงก์เปล่าจะได้ค่าที่ปรับใหม่เสมอ
     const url = location.origin + location.pathname + (known === null ? '' : toHash(view))
-    const text = summary(view)
+    // ตัวกันตัดบรรทัดใช้เฉพาะบนหน้าจอ ข้อความที่ส่งต่อเป็นตัวเลขล้วน
+    const text = summary(view).replaceAll('\u2060', '')
     if (navigator.share) {
       // ผู้ใช้กดยกเลิกหน้าต่างแชร์ ไม่ถือเป็นข้อผิดพลาด
       const done = await navigator.share({ text, url }).then(() => true, (e: Error) => e.name === 'AbortError')

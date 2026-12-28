@@ -1,5 +1,5 @@
 /** แปลงตัวเลขเป็นคำที่คนทั่วไปเข้าใจ */
-import { DAY, type Extreme, MIN, type Point, type Span } from './engine.ts'
+import { DAY, type Extreme, extremes, MIN, type Point, round5, type Span } from './engine.ts'
 
 /** ต่ำกว่าระดับที่น้ำเข้าไม่ถึงเท่านี้ถือว่าต้องระวัง (เมตร) */
 const NEAR = 0.1
@@ -30,14 +30,14 @@ export const bodyWord = (cm: number) =>
 export const highest = (x: Extreme[]) => x.filter((e) => e.high).reduce<Extreme | null>((a, b) => (!a || b.level > a.level ? b : a), null)
 const best = (p: Point[]) => p.reduce((a, b) => (b.level > a.level ? b : a))
 /**
- * น้ำสูงสุดของวันที่เริ่มตอน d บางวันจุดสูงสุดเลยเที่ยงคืนไปเล็กน้อย จึงใช้ระดับที่สูงที่สุดในวันนั้นแทน
- * เวลาคือจุดที่สูงที่สุดบนเส้น เหมือน peakT ของช่วงน้ำท่วม ไม่อย่างนั้นปฏิทินบอก 14:05 น. แต่รายละเอียดของวันเดียวกันบอก 14:10 น.
+ * เวลาน้ำขึ้นสูงสุดและลงต่ำสุดอย่างที่บอกผู้ใช้ ทุกหน้าใช้ชุดนี้ เวลาเดียวกันจึงไม่กลายเป็น 14:06 น. ที่หนึ่งและ 14:10 น. อีกที่หนึ่ง
+ * สูงสุดคือจุดที่สูงที่สุดบนเส้น เหมือน peakT ของช่วงน้ำท่วม ต่ำสุดปัดเป็น 5 นาที
  */
-export const topOf = (pts: Point[], turns: Extreme[], d: number): Extreme => {
-  const day = pts.filter((p) => p.t >= d && p.t < d + DAY)
-  const top = highest(turns.filter((x) => x.t >= d && x.t < d + DAY))
-  return top ? { ...top, t: best(day.filter((p) => Math.abs(p.t - top.t) <= 10 * MIN)).t } : { ...best(day), high: true }
-}
+export const turnsOf = (pts: Point[]): Extreme[] =>
+  extremes(pts).map((x) => ({ ...x, t: x.high ? best(pts.filter((p) => Math.abs(p.t - x.t) <= 10 * MIN)).t : round5(x.t) }))
+/** น้ำสูงสุดของวันที่เริ่มตอน d บางวันจุดสูงสุดเลยเที่ยงคืนไปเล็กน้อย จึงใช้ระดับที่สูงที่สุดในวันนั้นแทน */
+export const topOf = (pts: Point[], turns: Extreme[], d: number): Extreme =>
+  highest(turns.filter((x) => x.t >= d && x.t < d + DAY)) ?? { ...best(pts.filter((p) => p.t >= d && p.t < d + DAY)), high: true }
 export const depthCm = (s: Span, limit: number) => Math.max(1, Math.round((s.peak - limit) * 100))
 
 /** ช่วงของวัน ใช้เลือกสีท้องฟ้า h = ชั่วโมงแบบมีทศนิยม */

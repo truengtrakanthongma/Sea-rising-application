@@ -1,10 +1,10 @@
 import { type CSSProperties, useMemo, useState } from 'react'
-import { about, clock, DAY, dayFull, dayShort, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, spansAbove, startOfDay, thaiDate, thaiDow } from './engine.ts'
-import { firstLevel, isLater, known, LOW_ONLY, NO_WIND, schoolSeries, versus, type View, windCould, WIND_MAX } from './forecast.ts'
+import { about, DAY, dayFull, dayShort, DOW_SHORT, hourOf, metres, monthName, monthStart, round5, spansAbove, startOfDay, thaiDate, thaiDow } from './engine.ts'
+import { firstLevel, isLater, known, LOW_ONLY, NO_WIND, schoolSeries, tideNear, tidesOf, versus, type View, windCould, WIND_MAX } from './forecast.ts'
 import PlaceTimes from './PlaceTimes.tsx'
 import Scene, { Sky } from './Scene.tsx'
 import { EVENT, MAIN_SAID } from './school.ts'
-import { riskOf, topOf, wordOf } from './status.ts'
+import { riskOf, topOf, turnsOf, wordOf } from './status.ts'
 
 const WIND_CM = Math.round(WIND_MAX * 100)
 /** ความสูงของน้ำในช่องปฏิทิน (%) ช่องสูงเท่าช่วง 1.4–3.5 เมตร น้ำต่ำกว่า 2.3 เมตรวาดเท่ากันหมด ให้มีที่เขียนตัวเลข */
@@ -20,7 +20,8 @@ export default function CalendarTab(v: View) {
 
   const { pts, days } = useMemo(() => {
     const pts = schoolSeries({ wind, rain, gauge, lag }, start - DAY, end + DAY)
-    const turns = extremes(pts)
+    const turns = turnsOf(pts)
+    const tides = tidesOf(pts, turns, { now: today, limit, places, rough })
     const lowest = firstLevel({ limit, places })
     const waves = spansAbove(pts, lowest)
     const days = Array.from({ length: Math.round((end - start) / DAY) }, (_, i) => {
@@ -36,13 +37,13 @@ export default function CalendarTab(v: View) {
       const lost = top.t < today && top.level > limit - WIND_MAX && !windy
       const risk = riskOf(top.level, limit, lowest)
       return {
-        d, top, windy, turns: turns.filter((x) => x.t >= d && x.t < d + DAY), flood: lost ? undefined : flood, wave: lost ? undefined : wave, vague,
+        d, top, windy, turns: turns.filter((x) => x.t >= d && x.t < d + DAY), steps: tideNear(tides, top.t).steps, flood: lost ? undefined : flood, wave: lost ? undefined : wave, vague,
         risk: risk === 'ok' && (wave || vague) ? 'watch' : risk,
         word: lost ? 'ไม่มีข้อมูลลมของวันนั้น' : vague ? 'อาจถึงโรงเรียนถ้าลมแรง' : wave && !flood ? LOW_ONLY : wordOf(top.level, limit, lowest),
       }
     })
     return { pts, days }
-  }, [start, end, today, wind, rain, gauge, limit, lag, places])
+  }, [start, end, today, wind, rain, gauge, limit, lag, places, rough])
 
   function month(n: number) {
     setAdd(n)
@@ -92,23 +93,26 @@ export default function CalendarTab(v: View) {
       <div className="picked">
         <h2>{dayFull(day.d)}</h2>
         <div className="card"><Sky hour={hourOf(top.t)} /><Scene {...{ depth, places, rough }} later={isLater(top.t, now)} label={`สูงสุด ${about(top.t)}`} calm={!day.windy} peak={day.windy ? null : { cm: depth + WIND_CM, text: 'ถ้าลมแรง' }} hour={hourOf(top.t)} /></div>
+        <ol className="steps">
+          {day.steps.map((s) => <li key={s.text}><b>{about(s.t)}</b>{s.short}{startOfDay(round5(s.t)) !== day.d && <small>{dayShort(round5(s.t))}</small>}</li>)}
+        </ol>
         <p>น้ำสูงสุด{depth > 0.5 ? 'สูง' : 'ต่ำ'}กว่าพื้น{MAIN_SAID} อยู่ {Math.max(1, Math.round(Math.abs(depth)))} ซม.</p>
         {!day.windy && <p>ตัวเลขนี้ยังไม่รวมลม ลมแรงดันน้ำขึ้นได้อีกถึง {WIND_CM} ซม. {day.d < today ? 'แอปไม่มีข้อมูลลมของวันนั้น จึงบอกความลึกจริงไม่ได้' : !wind ? NO_WIND : 'พยากรณ์ลมมีล่วงหน้าราว 7 วัน กลับมาดูอีกครั้งก่อนถึงวันนั้น'}</p>}
-        {day.flood && (
-          <>
-            <p>น้ำเริ่มเข้า <b>{about(day.flood.start)} น.</b> <span className="whole">สูงสุด <b>{about(day.flood.peakT)} น.</b></span> <span className="whole">ลดหมด <b>{about(day.flood.end)} น.</b></span></p>
-            {day.d !== EVENT.day && <p>น้ำ{day.flood.peakT > now && 'จะ'}{versus(day.flood.peak)}</p>}
-          </>
-        )}
-        {day.wave && !(day.vague && !day.flood) && <PlaceTimes {...{ now, pts, limit, places, rough }} blind={!wind} wave={day.wave} />}
+        {day.flood && day.d !== EVENT.day && <p>น้ำ{day.flood.peakT > now && 'จะ'}{versus(day.flood.peak)}</p>}
         <ul className="turns">
           {day.turns.map((x) => (
             <li key={x.t}>
-              <b>{clock(x.t)} น.</b>
+              <b>{about(x.t)} น.</b>
               <span>{x.high ? 'น้ำขึ้นสูงสุด แล้วเริ่มลง' : 'น้ำลงต่ำสุด แล้วเริ่มขึ้น'}<small>ระดับ {metres(x.level)} เมตร</small></span>
             </li>
           ))}
         </ul>
+        {day.wave && !(day.vague && !day.flood) && (
+          <>
+            <h2>ทุกช่วงเวลา ทุกจุด</h2>
+            <PlaceTimes {...{ now, pts, limit, places, rough }} blind={!wind} wave={day.wave} />
+          </>
+        )}
       </div>
     </section>
   )

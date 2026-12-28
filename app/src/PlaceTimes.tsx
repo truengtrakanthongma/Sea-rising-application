@@ -17,7 +17,7 @@ type Props = {
   ahead?: boolean
 }
 
-/** ทุกช่วงของน้ำรอบหนึ่งที่ทุกจุด: เข้า สูงสุด เริ่มลด แห้ง และความลึกทุกครึ่งชั่วโมง */
+/** ทุกช่วงของน้ำรอบหนึ่งที่ทุกจุด: เข้า สูงสุด เริ่มลง แห้ง และความลึกทุกครึ่งชั่วโมง */
 export default function PlaceTimes({ now, pts, limit, places, rough, blind, wave, ahead }: Props) {
   const later = isLater(wave.peakT, now)
   const falls = fallsAt(pts, wave)
@@ -36,10 +36,10 @@ export default function PlaceTimes({ now, pts, limit, places, rough, blind, wave
             <h3>{i + 1}. {p.name}</h3>
             {wet && (
               <>
-                <dl>
+                <dl className="four">
                   <div><dt>น้ำเข้า</dt><dd>{about(wet.start)}</dd></div>
                   <div><dt>สูงสุด</dt><dd>{about(wet.peakT)}</dd></div>
-                  <div><dt>เริ่มลด</dt><dd>{about(Math.min(falls, wet.end))}</dd></div>
+                  <div><dt>เริ่มลง</dt><dd>{about(Math.min(falls, wet.end))}</dd></div>
                   <div><dt>{p.rim ? 'ต่ำกว่าสัน' : p.keep ? 'ลดหมด' : 'แห้ง'}</dt><dd>{about(wet.end)}</dd></div>
                 </dl>
                 <ol className="bars" style={{ '--n': slots.length } as CSSProperties} aria-label={`ความลึกที่${p.name}ทุกครึ่งชั่วโมง`}>

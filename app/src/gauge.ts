@@ -10,7 +10,7 @@
  */
 import { DAY, HOUR, levelAt, MIN, type Point, seaTime, share, spreadOut, type Surge, tideOf } from './engine.ts'
 
-export const GAUGE = { id: 845, name: 'คลองสวี', zero: 0.56, lag: 70 }
+export const GAUGE = { id: 845, name: 'คลอง\u2060สวี', zero: 0.56, lag: 70 }
 /** ทะเลต่ำกว่านี้ (เมตร) น้ำในคลองลงไม่สุดตามทะเล เทียบไม่ได้ */
 const LOW = 2.6
 /** ปรับขึ้นได้ไม่เกินนี้ (เมตร) กันน้ำหลากจากต้นคลองและเครื่องวัดเสีย */

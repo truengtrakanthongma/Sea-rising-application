@@ -7,7 +7,7 @@ import { WIND_GAIN } from '../app/src/constants.ts'
 import { atSchool, GAUGE, gaugeFix, isRecent, latestGauge, moving, parseGauge, reading } from '../app/src/gauge.ts'
 import { parseHeader } from '../app/src/noaa.ts'
 import { ADDED, EVENT, EVENT_PLACES, LATEST, MAIN, OLD_MAIN, PRESET, RENAMED, ROUGH_CM, WAS_UP } from '../app/src/school.ts'
-import { bodyWord, depthCm, topOf } from '../app/src/status.ts'
+import { bodyWord, depthCm, topOf, turnsOf } from '../app/src/status.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
 const OFFICIAL: [string, number][] = [
@@ -445,7 +445,7 @@ test('วันที่ 27 ธ.ค. 2569 13:37 น.: น้ำแผ่ทั�
   // พ้นเวลาสูงสุดแล้วน้ำยังนิ่งอยู่นาน ห้ามบอกว่ากำลังลด จนกว่าจะต่ำลงให้เห็น
   const said = (s: string) => compute({ now: at(s), wind: SUNDAY, rain: null, gauge: null, ...PRESET })
   assert.deepEqual(['13:20', '13:55', '14:50'].map((s) => said(s).title), ['น้ำน่าจะเข้าโรงเรียนแล้ว', 'น้ำในโรงเรียนทรงตัว', 'น้ำในโรงเรียนกำลังลด'])
-  assert.match(said('13:55').detail, /^น่าจะเริ่มลดราว 14:\d\d น\. และลดหมดทุกจุดราว 16:\d\d น\.$/)
+  assert.match(said('13:55').detail, /^น่าจะเริ่มลงราว 14:\d\d น\. และลดหมดทุกจุดราว 16:\d\d น\.$/)
 })
 
 test('วันที่ 27 ธ.ค. 2569 14:21 น.: ทะเลจริงต่ำกว่าที่คำนวณ เครื่องวัดช่วยปรับลงให้ใกล้กล้องวงจรปิด 18 ตัว', () => {
@@ -494,14 +494,17 @@ const MONDAY = (() => {
   return { cycle: day + HOUR, points: [[-4, 0.356], [-1, 0.385], [2, 0.421], [5, 0.382], [8, 0.332], [11, 0.358], [14, 0.286], [17, 0.223], [20, 0.209]].map(([h, level]) => ({ t: day + h * HOUR, level })) }
 })()
 
+/** ค่าจริงของคลองสวี วันที่ 28 ธ.ค. 2569 ทุก 10 นาทีจาก 11:00 น. (14:00 น. ไม่ได้ส่งค่า) เท่าที่มีตอน now */
+const canal = (now: number) => {
+  const levels = [2.17, 2.19, 2.22, 2.26, 2.29, 2.32, 2.34, 2.37, 2.39, 2.42, 2.43, 2.45, 2.46, 2.49, 2.5, 2.5, 2.52, 2.54, null, 2.55, 2.54]
+  const points = levels.flatMap((level, i) => (level === null ? [] : [{ t: fromInput('2026-12-28T11:00') + i * 10 * MIN, level }]))
+  return { got: now, points: points.filter((p) => p.t <= now) }
+}
+
 test('วันที่ 28 ธ.ค. 2569: น้ำเข้า สูงสุด และเริ่มลด ตรงกับเวลาที่ครูบอก ไม่ว่าเปิดดูตอนไหน', () => {
   const at = (s: string) => fromInput(`2026-12-28T${s}`)
-  // ค่าจริงของคลองสวี ทุก 10 นาทีจาก 11:00 น. (14:00 น. ไม่ได้ส่งค่า)
-  const levels = [2.17, 2.19, 2.22, 2.26, 2.29, 2.32, 2.34, 2.37, 2.39, 2.42, 2.43, 2.45, 2.46, 2.49, 2.5, 2.5, 2.52, 2.54, null, 2.55, 2.54]
-  const points = levels.flatMap((level, i) => (level === null ? [] : [{ t: at('11:00') + i * 10 * MIN, level }]))
   for (const now of ['12:00', '13:00', '13:30', '14:10', '14:37']) {
-    const gauge = { got: at(now), points: points.filter((p) => p.t <= at(now)) }
-    const pts = schoolSeries({ wind: MONDAY, rain: null, lag: PRESET.lag, gauge }, at('08:00'), at('20:00'))
+    const pts = schoolSeries({ wind: MONDAY, rain: null, lag: PRESET.lag, gauge: canal(at(now)) }, at('08:00'), at('20:00'))
     const flood = floodSpans(pts, PRESET)[0]
     // ครู: "ขึ้น 11.40 น สูงสุด 14.10 เเละเริ่มลงเเล้วตอนนี้" (14:37 น.)
     for (const [t, real] of [[flood.start, '11:40'], [flood.peakT, '14:10'], [fallsAt(pts, flood), '14:37']] as const) {
@@ -510,10 +513,63 @@ test('วันที่ 28 ธ.ค. 2569: น้ำเข้า สูงสุ
   }
 })
 
+test('น้ำของวันนี้ลดหมดแล้ว: เริ่มเข้า สูงสุด เริ่มลง ลดหมด ยังอยู่บนหน้าจอจนเที่ยงคืน', () => {
+  const at = (s: string) => fromInput(`2026-12-28T${s}`)
+  const said = (now: number) => compute({ now, wind: MONDAY, rain: null, gauge: canal(now), ...PRESET })
+  const words = (now: number) => said(now).rows.map((r) => r.steps.map((s) => s.short).join(' '))
+  for (const now of ['14:50', '15:20', '15:41', '20:00', '23:55'].map(at)) {
+    // ครูเห็นน้ำเข้า 11:40 สูงสุด 14:10 เริ่มลง 14:37 น. แอปบอกว่าลดหมด 15:30 น.
+    const { rows } = said(now)
+    for (const [i, real] of ['11:40', '14:10', '14:37', '15:30'].entries()) {
+      assert.ok(Math.abs(rows[0].steps[i].t - at(real)) <= 15 * MIN, `ดูตอน ${clock(now)} ${rows[0].steps[i].short} ${clock(rows[0].steps[i].t)}`)
+    }
+    assert.deepEqual(words(now), ['เริ่มเข้า สูงสุด เริ่มลง ลดหมด', 'เริ่มขึ้น สูงสุด เริ่มลง ต่ำสุด'])
+    assert.equal(startOfDay(rows[1].peakT), at('00:00') + DAY)
+  }
+  assert.equal(said(at('15:20')).title, 'น้ำในโรงเรียนกำลังลด')
+  assert.equal(said(at('15:41')).title, 'วันนี้น้ำลดหมดแล้ว')
+  assert.match(said(at('15:41')).detail, /^7 วันข้างหน้าน้ำไม่น่าถึง สูงสุด 2\.\d\d เมตร$/)
+  // ข้อความที่ส่งต่อใน LINE บอกทั้งของวันนี้และพรุ่งนี้
+  const text = summary({ now: at('15:41'), wind: MONDAY, rain: null, gauge: canal(at('15:41')), ...PRESET })
+  assert.match(text, /วันนี้ ราว 1[12]:\d\d น\. น้ำเริ่มเข้า[\s\S]+วันนี้ ราว 14:\d\d น\. น้ำเริ่มลง[\s\S]+วันนี้ ราว 15:\d\d น\. น้ำลดหมด[\s\S]+พรุ่งนี้ ราว 1[45]:\d\d น\. น้ำเริ่มลง/)
+  // ข้ามเที่ยงคืนแล้วแถวแรกเป็นของวันใหม่ และไม่พูดถึงน้ำเมื่อวานว่าเป็นของวันนี้
+  const next = said(at('00:00') + DAY + 5 * MIN)
+  assert.deepEqual(next.rows.slice(0, 2).map((r) => startOfDay(r.peakT)), [at('00:00') + DAY, at('00:00') + 2 * DAY])
+  assert.ok(!/ลดหมด/.test(next.title))
+})
+
+test('แถวเวลาตลอดปี: มีของวันนี้และพรุ่งนี้เสมอ ครบสี่เวลา เรียงตามลำดับ ไม่ซ้ำกัน', () => {
+  const from = fromInput('2027-01-01T00:00')
+  let [wet, none] = [0, 0]
+  for (let n = 0; n < 365; n++) {
+    const today = from + n * DAY
+    const now = today + ((n * 5) % 24) * HOUR + 7 * MIN
+    // ลมแรงบ้างอ่อนบ้าง ให้มีทั้งวันที่น้ำเข้าและไม่เข้า
+    const wind = { cycle: today, points: filled([today - 2 * DAY, (n % 4) / 10], [today + 10 * DAY, (n % 4) / 10]) }
+    const { rows, tides } = compute({ now, wind, rain: null, gauge: null, ...PRESET })
+    assert.ok(rows.length >= 2 && rows.length <= 3)
+    for (const { steps, wet: comes, peakT } of rows) {
+      const [a, b, c, d] = steps.map((s) => s.t)
+      assert.ok(a < b && b <= c && c <= d && b === peakT, `${n} ${steps.map((s) => clock(s.t))}`)
+      assert.equal(steps.map((s) => s.short).join(' '), comes ? 'เริ่มเข้า สูงสุด เริ่มลง ลดหมด' : 'เริ่มขึ้น สูงสุด เริ่มลง ต่ำสุด')
+      if (comes) wet++
+    }
+    assert.ok(rows.every((r, i) => !i || r.peakT > rows[i - 1].peakT))
+    // น้ำขึ้นครั้งที่สูงที่สุดของวันนี้และพรุ่งนี้ต้องอยู่ในแถว วันที่ไม่มีน้ำขึ้นสูงสุดเลยใช้รอบถัดไป
+    for (const day of [today, today + DAY]) {
+      const own = tides.filter((x) => startOfDay(x.peakT) === day)
+      if (own.length) assert.ok(rows.includes(own.reduce((a, b) => (b.peak > a.peak ? b : a))), `${n}`)
+      else none++
+    }
+    assert.ok(startOfDay(rows[0].peakT) <= today + DAY)
+  }
+  assert.ok(wet > 20 && none > 5, `น้ำเข้า ${wet} แถว ไม่มีน้ำขึ้นสูงสุด ${none} วัน`)
+})
+
 test('น้ำสูงสุดของวันบอกเวลาเดียวกันทุกหน้า: ปฏิทิน 7 วันข้างหน้า และทุกช่วงเวลาของแต่ละจุด', () => {
   const [from, to] = [fromInput('2026-12-01T00:00'), fromInput('2027-04-01T00:00')]
   const pts = schoolSeries({ wind: joinSurge(SUNDAY, MONDAY), rain: null, gauge: null, lag: PRESET.lag }, from - DAY, to + DAY)
-  const turns = extremes(pts)
+  const turns = turnsOf(pts)
   // น้ำท่วมจริงมีไม่กี่วัน ใช้เส้นที่ต่ำกว่าเพื่อให้ได้ตรวจหลายวัน
   const waves = spansAbove(pts, 2.6)
   let seen = 0
@@ -687,6 +743,10 @@ test('ไม่มีข้อมูลลม: ห้ามบอกว่าน
   assert.match(summary({ ...base, wind: null, limit: 3.3 }), /ไม่มีข้อมูลลม/)
   assert.deepEqual([liftCm(null, [], { limit: 3 }), liftCm(null, [], { limit: 3 }, true)], [50, 70])
   assert.equal(compute({ ...base, wind: calm, limit: PRESET.limit }).blind, false)
+  // สองวันนี้น้ำต่ำมาก แต่วันหลัง ๆ น้ำสูง บอกได้แค่สองวัน
+  const soon = compute({ ...base, now: fromInput('2026-12-31T09:00'), wind: null, limit: PRESET.limit })
+  assert.deepEqual([soon.risk, soon.title, soon.blind], ['watch', 'วันนี้และพรุ่งนี้น้ำไม่ถึงโรงเรียน', true])
+  assert.match(soon.detail, /ยังบอกไม่ได้/)
   const high = compute({ ...base, wind: null, limit: 4 })
   assert.deepEqual([high.risk, high.title, high.blind], ['ok', '7 วันนี้น้ำไม่ถึงโรงเรียน', false])
 })

@@ -85,12 +85,15 @@ export default function Levels({ now, t, pts, limit, places, rough, depth, left,
           const spans = wetSpans(pts, limit, p)
           const inside = spans.find((s) => s.start <= t && s.end > t)
           const next = spans.find((s) => s.start > t && s.start < t + 7 * DAY)
+          /** รอบของวันนั้นที่ลดหมดไปแล้ว */
+          const past = spans.filter((s) => s.end <= t && s.peakT >= startOfDay(t)).pop()
           // เส้นประบอกเฉพาะรอบนี้ รอบที่ไกลกว่านั้นบอกเป็นวันที่
-          const goal = inside ?? (!blind && next && next.start < t + 36 * HOUR ? next : undefined)
+          const soon = inside ?? (!blind && next && next.start < t + 36 * HOUR ? next : undefined)
+          const goal = soon ?? past
           const cm = deepAt(p, depth)
           const pooled = !cm && left[p.name] === POOLED
           /** น้ำสูงสุดของรอบนี้ห่างจากพื้นไม่เกินที่พยากรณ์คลาดได้ */
-          const near = wave && shortOf(p, wave, limit) < offCm(rough, isLater(wave.peakT, now))
+          const near = wave && wave.end > t && shortOf(p, wave, limit) < offCm(rough, isLater(wave.peakT, now))
           return (
             <li key={p.name} className={cm ? 'wet' : undefined}>
               <button type="button" onClick={() => onPick(i)}>
@@ -98,8 +101,9 @@ export default function Levels({ now, t, pts, limit, places, rough, depth, left,
                 <b>{i + 1}. {p.name.replace(/ (?=\d)/g, '\u00a0')}</b>
                 <strong>{cm ? <>{cmText(cm, rough, isLater(t, now))}<small> ซม.</small></> : left[p.name] ?? (depth > gate(p) ? 'เปียกพื้น' : 'แห้ง')}</strong>
                 {goal && <span className="goal">{t < goal.peakT ? 'จะขึ้นถึง' : 'เคยขึ้นถึง'} {cmText(goal.cm, rough, isLater(goal.peakT, now))} ซม.</span>}
-                {depth <= gate(p) && <span>ขึ้นอีกราว {Math.max(1, Math.round(gate(p) - depth))} ซม. จึง{p.rim ? 'ล้นสัน' : 'ถึง'}</span>}
-                <span>{inside ? `น้ำลด ${about(inside.end)} น.` : blind ? NO_WIND : goal ? `น้ำเข้า ${day(goal.start)}${about(goal.start)} น.` : next ? `น้ำเข้า ${relDay(next.start, now)}` : near ? 'รอบนี้น้ำอาจถึง' : 'น้ำไม่น่าถึง'}</span>
+                {past && !inside && <span>น้ำลดหมด {about(past.end)} น.</span>}
+                {depth <= gate(p) && <span>ขึ้นอีกราว {Math.max(1, Math.round(gate(p) - depth))} ซม. <span className="whole">จึง{p.rim ? 'ล้นสัน' : 'ถึง'}</span></span>}
+                <span>{inside ? `น้ำลด ${about(inside.end)} น.` : blind ? NO_WIND : soon ? `น้ำเข้า ${day(soon.start)}${about(soon.start)} น.` : next ? `น้ำเข้า ${relDay(next.start, now)}` : near ? 'รอบนี้น้ำอาจถึง' : `น้ำไม่น่าถึง${past ? 'อีก' : ''}`}</span>
               </button>
             </li>
           )
