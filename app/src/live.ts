@@ -29,19 +29,23 @@ export function useNow(ms: number) {
 
 export type Feed = 'loading' | 'ok' | 'error'
 
-/** ข้อมูลที่โหลดใหม่เองเมื่อเก่า ถ้าโหลดไม่ได้ลองใหม่ทุก 2 นาที */
+/**
+ * ข้อมูลที่โหลดใหม่เองเมื่อเก่า ไม่ถี่กว่าทุก 2 นาที
+ * ถ้าโหลดไม่ได้ลองใหม่ใน 30 วินาที แล้วห่างขึ้นจนถึง 2 นาที เพราะเครื่องวัดปฏิเสธชั่วครู่เมื่อหลายเครื่องใน Wi-Fi เดียวกันเปิดพร้อมกัน
+ */
 export function useFeed<T>(key: string, load: (old: T | null) => Promise<T>, fresh: (x: T) => boolean, now: number) {
   const [data, setData] = useLocalStorage<T | null>(key, null)
   const [state, setState] = useState<Feed>('loading')
   const busy = useRef(false)
   const tried = useRef(0)
+  const missed = useRef(0)
   useEffect(() => {
     if (data && fresh(data)) return setState('ok')
-    if (busy.current || Date.now() - tried.current < 2 * MIN) return
+    if (busy.current || Date.now() - tried.current < Math.min(missed.current || 4, 4) * (MIN / 2)) return
     busy.current = true
     tried.current = Date.now()
     load(data)
-      .then((x) => { setData(x); setState('ok') }, () => setState('error'))
+      .then((x) => { missed.current = 0; setData(x); setState('ok') }, () => { missed.current++; setState('error') })
       .finally(() => { busy.current = false })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, data])
