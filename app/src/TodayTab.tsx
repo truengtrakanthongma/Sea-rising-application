@@ -42,11 +42,14 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
   // ช้ากว่านี้ตาคนมองไม่เห็นว่าขึ้นหรือลง
   const still = Math.abs(speed) < 3
   const depth = (level - limit) * 100
-  /** จุดที่น้ำเพิ่งลดไป จุดที่น้ำขังได้น่าจะยังขังอยู่ทั้งวันถ้าไม่มีใครเอาออก */
+  /**
+   * จุดที่น้ำเพิ่งลดไป จุดที่น้ำขังได้น่าจะยังขังอยู่จนหมดวัน เช้าวันรุ่งขึ้นถือว่าแห้งแล้ว
+   * (น้ำท่วม 27 ธ.ค. 2569 กล้องวันที่ 28 ธ.ค. 11:59 น. เห็นใต้อาคาร 8 แห้งและมีมอเตอร์ไซค์จอด ทางเดินอาคาร 5 ส่วนที่เห็นก็ไม่มีน้ำขัง)
+   */
   const left: Record<string, string> = {}
   for (const p of withMain(places)) {
     const within = (ms: number) => depth <= gate(p) && pts.some((x) => x.t <= t && x.t > t - ms && x.level > limit + gate(p) / 100)
-    if (held(p) && within(DAY)) left[p.name] = POOLED
+    if (held(p) && within(t - startOfDay(t))) left[p.name] = POOLED
     else if (within(6 * HOUR)) left[p.name] = 'น้ำลดแล้ว'
   }
   /** จุดที่พื้นต่ำกว่าจุดหลักและมีน้ำอยู่ ลึกสุด */
