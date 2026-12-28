@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import CalendarTab from './CalendarTab.tsx'
-import { calibrate, DAY, type Entry, HOUR, MIN, seaTime, type Surge, surgeLevel } from './engine.ts'
+import { calibrate, DAY, type Entry, HOUR, joinSurge, MIN, seaTime, type Surge, surgeLevel } from './engine.ts'
 import { fromHash, fromOldEntry, type Place, renewed, summary, toHash, withOldPlaces } from './forecast.ts'
 import { fetchGauge, type Gauge } from './gauge.ts'
 import { useFeed, useNow, useUpdate } from './live.ts'
@@ -41,7 +41,7 @@ export default function TideApp() {
   const [ownPlaces, sharedPlaces] = useMemo(() => [savedPlaces ?? renewed(places2), renewed(linkPlaces)], [savedPlaces, places2, linkPlaces])
   const [oldPlaces] = useLocalStorage<Place[]>('tide-places', [])
   const preset = useMemo(() => withOldPlaces(oldPlaces), [oldPlaces])
-  const [surge, windState] = useFeed<Surge>('tide-surge', () => fetchSurge(Date.now()), (x) => isFresh(x, Date.now()), now)
+  const [surge, windState] = useFeed<Surge>('tide-surge', async (old) => joinSurge(old, await fetchSurge(Date.now())), (x) => isFresh(x, Date.now()), now)
   // แบบจำลองฝนอัปเดตเร็วสุดทุกชั่วโมง
   const [rain, rainState] = useFeed<Rain>('tide-rain', () => fetchRain(Date.now()), (x) => Date.now() - x.got < HOUR / 2, now)
   const [gauge, gaugeState] = useFeed<Gauge>('tide-gauge', () => fetchGauge(Date.now()), (x) => Date.now() - x.got < 5 * MIN, now)
@@ -72,7 +72,10 @@ export default function TideApp() {
   }, [toast])
 
   // พยากรณ์ที่เก็บไว้ใช้ได้จนกว่าจะพ้นช่วงของมัน
-  const wind = [surge, saved.wind].filter((x) => x !== null).filter((x) => x.points[x.points.length - 1].t > now).sort((a, b) => b.cycle - a.cycle)[0] ?? null
+  const winds = [surge, saved.wind].filter((x) => x !== null).sort((a, b) => b.cycle - a.cycle)
+  const newest = winds.find((x) => x.points[x.points.length - 1].t > now) ?? null
+  const past = winds.find((x) => x !== newest) ?? null
+  const wind = useMemo(() => newest && joinSurge(past, newest), [newest, past])
   const wet = [rain, saved.rain].filter((x) => x !== null).filter((x) => now - x.got < DAY).sort((a, b) => b.got - a.got)[0] ?? null
   const real = gauge && now - gauge.points[gauge.points.length - 1].t < DAY ? gauge : null
   // บันทึกไว้ตอนที่ยังไม่มีข้อมูลลม เติมให้เมื่อมีแล้ว ไม่อย่างนั้นความลึกคลาดไปเท่าผลของลม

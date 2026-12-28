@@ -30,7 +30,7 @@ export function useNow(ms: number) {
 export type Feed = 'loading' | 'ok' | 'error'
 
 /** ข้อมูลที่โหลดใหม่เองเมื่อเก่า ถ้าโหลดไม่ได้ลองใหม่ทุก 2 นาที */
-export function useFeed<T>(key: string, load: () => Promise<T>, fresh: (x: T) => boolean, now: number) {
+export function useFeed<T>(key: string, load: (old: T | null) => Promise<T>, fresh: (x: T) => boolean, now: number) {
   const [data, setData] = useLocalStorage<T | null>(key, null)
   const [state, setState] = useState<Feed>('loading')
   const busy = useRef(false)
@@ -40,7 +40,7 @@ export function useFeed<T>(key: string, load: () => Promise<T>, fresh: (x: T) =>
     if (busy.current || Date.now() - tried.current < 2 * MIN) return
     busy.current = true
     tried.current = Date.now()
-    load()
+    load(data)
       .then((x) => { setData(x); setState('ok') }, () => setState('error'))
       .finally(() => { busy.current = false })
     // eslint-disable-next-line react-hooks/exhaustive-deps

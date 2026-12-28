@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { about, clock, DAY, DOW_SHORT, HOUR, hourOf, MIN, relDay, spansAbove, startOfDay, thaiDate, thaiDow, wallClock } from './engine.ts'
-import { cmText, compute, deepAt, firstLevel, gate, held, isLater, lasting, POOLED, roundText, versus, type View, withMain } from './forecast.ts'
+import { cmText, compute, deepAt, firstLevel, gate, held, isLater, lasting, NO_WIND, offCm, POOLED, roundsOf, roundText, versus, type View, withMain } from './forecast.ts'
 import { atSchool, GAUGE } from './gauge.ts'
 import Levels from './Levels.tsx'
 import { useNow } from './live.ts'
 import Measured from './Measured.tsx'
+import PlaceTimes from './PlaceTimes.tsx'
 import { rainLift, weather } from './rain.ts'
 import { Sky } from './Scene.tsx'
 import { EVENT, LATER_CM, MAIN, READ_CM, ROUGH_CM, ROUGH_MIN } from './school.ts'
@@ -59,6 +60,12 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
     cm: (wave.peak - limit) * 100,
     text: `${t < wave.peakT ? 'จะขึ้นถึงนี่' : 'เคยขึ้นถึงนี่'}${startOfDay(wave.peakT) === startOfDay(now) ? ' ' : `\n${relDay(wave.peakT, now)} `}${about(wave.peakT)} น.`,
   } : null
+  const rounds = roundsOf(pts, turns, v)
+  /** รอบที่เลือกดูทุกช่วงเวลา จำเป็นเวลาน้ำสูงสุด เพราะข้อมูลใหม่ทำให้เวลาขยับได้เล็กน้อย null = รอบเดียวกับในภาพ */
+  const [near, setNear] = useState<number | null>(null)
+  const aim = near ?? wave?.peakT ?? now + DAY
+  const round = rounds.reduce((a, b) => (Math.abs(b.peakT - aim) < Math.abs(a.peakT - aim) ? b : a))
+  const more = rounds.some((r) => r.start > round.end)
   const topped = peak !== null && Math.abs(t - wave!.peakT) < 15 * MIN
   const most = useMemo(() => (Math.max(...local.map((p) => p.level)) - limit) * 100, [local, limit])
   const hour = hourOf(t)
@@ -72,6 +79,15 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
   function pick(to: number | null, dragging: boolean) {
     setDrag(dragging)
     setPicked(to)
+  }
+
+  function show(i: number) {
+    setNear(null)
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`place${i}`)!
+      el.focus({ preventScroll: true })
+      el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    })
   }
 
   const days = Array.from({ length: 7 }, (_, n) => {
@@ -119,7 +135,21 @@ export default function TodayTab(v: View & { waiting: boolean; missing: string; 
 
       <section>
         <h2>ทุกจุด{picked === null ? 'ตอนนี้' : ` ${relDay(t, now)} ${clock(t)} น.`}</h2>
-        <Levels {...{ now, t, pts, limit, places, rough, depth, left, blind, wave }} />
+        <Levels {...{ now, t, pts, limit, places, rough, depth, left, blind, wave }} onPick={show} />
+      </section>
+
+      <section>
+        <h2>ทุกช่วงเวลา ทุกจุด</h2>
+        {rounds.length > 1 && (
+          <div className="chips">
+            {rounds.map((r) => <button type="button" key={r.peakT} aria-pressed={r === round} onClick={() => setNear(r.peakT)}>{r.start === r.end ? '7 วันข้างหน้า' : `${relDay(r.peakT, now)}${rounds.some((x) => x !== r && startOfDay(x.peakT) === startOfDay(r.peakT)) ? ` ${about(r.peakT)} น.` : ''}`}</button>)}
+          </div>
+        )}
+        {round.start === round.end
+          ? <p>{blind ? NO_WIND : '7 วันนี้น้ำไม่น่าถึงจุดไหน'} น้ำขึ้นสูงที่สุด {relDay(round.peakT, now)} ราว {about(round.peakT)} น.</p>
+          : <><p>{relDay(round.peakT, now)} น้ำเข้าจุดแรก {about(round.start)} น. สูงสุด {about(round.peakT)} น. ลดหมดทุกจุด {about(round.end)} น.{!blind && !more && ' หลังจากนี้ 7 วันน้ำไม่น่าถึงอีก'}{blind && ` ${NO_WIND} น้ำจริงอาจสูงกว่านี้ได้ถึง 35 ซม.`}</p>
+            <p className="fine">ตัวเลขบนแท่งคือความลึกราวกี่ ซม. ทุกครึ่งชั่วโมง คลาดได้ราว ±{offCm(rough, isLater(round.peakT, now))} ซม.{now > round.start - 15 * MIN && now < round.end + 15 * MIN && ' เวลาในกรอบเข้มคือตอนนี้'}</p></>}
+        <PlaceTimes {...{ now, pts, limit, places, rough, blind }} wave={round} ahead={more} />
       </section>
 
       <section className="ask">

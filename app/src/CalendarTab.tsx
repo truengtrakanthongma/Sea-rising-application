@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { about, clock, DAY, dayFull, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, startOfDay, thaiDate, thaiDow } from './engine.ts'
-import { firstLevel, floodSpans, isLater, LOW_ONLY, lowFloods, placeFloods, schoolSeries, versus, type View, windCould, WIND_MAX, withMain } from './forecast.ts'
+import { about, clock, DAY, dayFull, DOW_SHORT, extremes, hourOf, metres, monthName, monthStart, spansAbove, startOfDay, thaiDate, thaiDow } from './engine.ts'
+import { firstLevel, isLater, known, LOW_ONLY, schoolSeries, versus, type View, windCould, WIND_MAX } from './forecast.ts'
+import PlaceTimes from './PlaceTimes.tsx'
 import { Sky } from './Scene.tsx'
 import { EVENT } from './school.ts'
-import Spots from './Spots.tsx'
 import { depthCm, highest, riskOf, wordOf } from './status.ts'
 import WaterView from './WaterView.tsx'
 
@@ -15,25 +15,29 @@ export default function CalendarTab(v: View) {
   const start = monthStart(now, add)
   const end = monthStart(now, add + 1)
 
-  const days = useMemo(() => {
+  const { pts, days } = useMemo(() => {
     const pts = schoolSeries({ wind, rain, gauge, lag }, start - DAY, end + DAY)
     const turns = extremes(pts)
-    const floods = floodSpans(pts, { limit, places })
     const lowest = firstLevel({ limit, places })
-    return Array.from({ length: Math.round((end - start) / DAY) }, (_, i) => {
+    const waves = spansAbove(pts, lowest)
+    const days = Array.from({ length: Math.round((end - start) / DAY) }, (_, i) => {
       const d = start + i * DAY
       const of = turns.filter((x) => x.t >= d && x.t < d + DAY)
-      const flood = floods.find((s) => s.peakT >= d && s.peakT < d + DAY)
+      /** รอบที่น้ำสูงที่สุดของวัน */
+      const wave = waves.filter((s) => s.peakT >= d && s.peakT < d + DAY).sort((a, b) => b.peak - a.peak)[0]
+      const flood = wave?.peak > limit ? wave : undefined
       const top = highest(of)
-      const spots = flood ? placeFloods(pts, { limit, places: withMain(places) }, flood) : top && top.level > lowest ? lowFloods(pts, { limit, places }, d) : []
       const vague = top !== null && top.t > today && windCould(top, { wind, limit, lag })
+      /** ผ่านไปแล้วและไม่มีข้อมูลลมของวันนั้น บอกความลึกไม่ได้ */
+      const lost = top !== null && top.t < today && top.level > limit - WIND_MAX && !known(top.t, { wind, lag })
       const risk = top ? riskOf(top.level, limit, lowest) : 'ok'
       return {
-        d, turns: of, flood, spots, vague,
-        risk: risk === 'ok' && (spots.length || vague) ? 'watch' : risk,
-        word: !top ? 'น้ำนิ่ง ขึ้นลงน้อยมาก' : vague ? 'อาจถึงโรงเรียนถ้าลมแรง' : spots.length && !flood ? LOW_ONLY : wordOf(top.level, limit, lowest),
+        d, turns: of, flood: lost ? undefined : flood, wave: lost ? undefined : wave, vague, lost,
+        risk: risk === 'ok' && (wave || vague) ? 'watch' : risk,
+        word: !top ? 'น้ำนิ่ง ขึ้นลงน้อยมาก' : lost ? 'ไม่มีข้อมูลลมของวันนั้น' : vague ? 'อาจถึงโรงเรียนถ้าลมแรง' : wave && !flood ? LOW_ONLY : wordOf(top.level, limit, lowest),
       }
     })
+    return { pts, days }
   }, [start, end, today, wind, rain, gauge, limit, lag, places])
 
   function month(n: number) {
@@ -77,10 +81,11 @@ export default function CalendarTab(v: View) {
         {day.flood && (
           <>
             <p>น้ำเริ่มเข้า <b>{about(day.flood.start)} น.</b> สูงสุด <b>{about(day.flood.peakT)} น.</b> ลดหมด <b>{about(day.flood.end)} น.</b></p>
-            {day.d !== EVENT.day && <p>น้ำจะ{versus(day.flood.peak)}</p>}
+            {day.d !== EVENT.day && <p>น้ำ{day.flood.peakT > now && 'จะ'}{versus(day.flood.peak)}</p>}
           </>
         )}
-        {day.spots.length > 0 && !(day.vague && !day.flood) && <Spots spots={day.spots} rough={rough} now={now} blind={!wind} />}
+        {day.wave && !(day.vague && !day.flood) && <PlaceTimes {...{ now, pts, limit, places, rough }} blind={!wind} wave={day.wave} />}
+        {day.lost && <p>ลมทำให้น้ำสูงขึ้นได้ถึง {Math.round(WIND_MAX * 100)} ซม. แอปจึงบอกความลึกของวันนั้นไม่ได้</p>}
         {day.vague && <p>ยังไม่มีพยากรณ์ลมของวันนั้น ลมมรสุมทำให้น้ำสูงขึ้นได้ถึง {Math.round(WIND_MAX * 100)} ซม. พยากรณ์ลมมีล่วงหน้าราว 7 วัน กลับมาดูอีกครั้งก่อนถึงวันนั้น</p>}
         <ul className="turns">
           {day.turns.map((x) => (

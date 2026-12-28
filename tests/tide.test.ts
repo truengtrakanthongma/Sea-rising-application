@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, levelAt, MIN, monthStart, riseLag, seaDuring, seaTime, series, spansAbove, spreadOut, startOfDay, surgeLevel, wideCm } from '../app/src/engine.ts'
-import { cmText, compute, deepAt, doorText, floodSpans, fromHash, fromOldEntry, gate, held, isLater, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, type Place, placeFloods, renewed, schoolSeries, sortPlaces, summary, toFace, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
+import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, joinSurge, levelAt, MIN, monthStart, riseLag, seaDuring, seaTime, series, spansAbove, spreadOut, startOfDay, type Surge, surgeLevel, wideCm } from '../app/src/engine.ts'
+import { cmText, compute, deepAt, doorText, fallsAt, floodSpans, fromHash, fromOldEntry, gate, held, isLater, known, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, type Place, placeFloods, placeRound, renewed, roundsOf, schoolSeries, sortPlaces, summary, toFace, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
 import { atSchool, GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
@@ -14,6 +14,13 @@ const OFFICIAL: [string, number][] = [
   ['2027-01-07T10:17', 2.9], ['2027-01-21T09:27', 3.01], ['2027-01-22T10:26', 3.07], ['2027-01-22T22:08', 0.95],
   ['2027-02-19T09:16', 2.78], ['2027-03-03T19:07', 1.11], ['2027-06-06T10:54', 0.55], ['2027-06-18T22:31', 2.32],
 ]
+
+/** ค่าลมจำลองที่ถี่ทุก 6 ชั่วโมงเหมือนไฟล์จริงของ NOAA ลากเส้นตรงระหว่างจุดที่ให้ */
+const filled = (...at: [number, number][]) => [...at.slice(1).flatMap(([b, y], i) => {
+  const [a, x] = at[i]
+  const n = Math.ceil((b - a) / (6 * HOUR))
+  return Array.from({ length: n }, (_, k) => ({ t: a + ((b - a) * k) / n, level: x + ((y - x) * k) / n }))
+}), { t: at[at.length - 1][0], level: at[at.length - 1][1] }]
 
 test('ระดับน้ำตรงกับตารางทางการภายใน 5 ซม.', () => {
   for (const [when, level] of OFFICIAL) {
@@ -131,6 +138,52 @@ test('จุดที่พื้นต่ำแต่มีขอบกั้�
   assert.equal(placeFloods(pts, { ...v, places: [{ name: 'ทางเดิน', up: -10, rim: 60 }] }, flood)[0].wet, null)
 })
 
+test('ทุกช่วงของแต่ละจุด: เวลาเรียงกัน ความลึกทุกครึ่งชั่วโมงตรงกับช่วงที่บอก ไม่ว่าน้ำจะสูงแค่ไหน', () => {
+  const v = { now: 0, wind: null, lag: 0, limit: PRESET.limit, places: PRESET.places }
+  let reached = 0
+  for (let peak = PRESET.limit - 0.3; peak < PRESET.limit + 0.7; peak += 0.0037) {
+    // ขึ้น 3 ชั่วโมง ลง 3 ชั่วโมง ทุก 10 นาที
+    const pts = Array.from({ length: 73 }, (_, i) => ({ t: i * 10 * MIN, level: peak - Math.abs(i - 36) * 0.05 }))
+    const [wave] = roundsOf(pts, extremes(pts), v)
+    if (!wave) continue
+    const falls = fallsAt(pts, wave)
+    assert.ok(falls > wave.peakT && falls - wave.peakT <= 10 * MIN)
+    for (const p of withMain(PRESET.places)) {
+      const { wet, short, slots, marks } = placeRound(pts, PRESET.limit, p, wave)
+      assert.equal(short >= 0, !wet, `${p.name} ${peak}`)
+      assert.ok(slots.every((s, i) => s.t % (HOUR / 2) === 0 && (!i || s.t - slots[i - 1].t === HOUR / 2)))
+      if (wave.end > wave.start) assert.ok(slots[0].t <= wave.start && slots[slots.length - 1].t >= wave.end)
+      if (!wet) { assert.ok(slots.every((s) => s.cm === 0) && !marks.length); continue }
+      reached++
+      assert.ok(wave.start <= wet.start && wet.start <= wet.peakT && wet.peakT <= wet.end && wet.end <= wave.end)
+      for (const s of slots) {
+        const inside = s.t > wet.start && s.t < wet.end
+        assert.equal(s.still, s.t >= wet.end && held(p) > 0)
+        assert.ok(s.still ? s.cm === held(p) : inside ? s.cm <= wet.cm : s.cm === 0, `${p.name} ${peak} ${s.t / HOUR}`)
+      }
+      for (const m of marks) assert.ok(m.start >= wet.start && (m.end === null ? Boolean(p.rim) : m.end > m.start && m.end <= wet.end))
+    }
+  }
+  assert.ok(reached > 500)
+})
+
+test('รอบที่เลือกดูได้: ถ้า 7 วันนี้น้ำไม่ถึงเลย บอกว่าครั้งที่สูงที่สุดยังห่างจากพื้นแค่ไหน', () => {
+  const pts = [2.5, 2.7, 2.5, 2.9, 2.5].map((level, i) => ({ t: i * 6 * HOUR, level }))
+  const low = { name: 'ที่ล้างจาน', up: -5 }
+  const wind = { cycle: 0, points: [-6, 0, 6, 12].map((h) => ({ t: h * HOUR, level: 0 })) }
+  const v = { now: HOUR, wind, lag: 0, limit: 3, places: [low] }
+  const [round, ...rest] = roundsOf(pts, extremes(pts), v)
+  assert.equal(rest.length, 0)
+  assert.equal(round.start, round.end)
+  assert.ok(Math.abs(placeRound(pts, 3, low, round).short - (95 - round.peak * 100 + 200)) < 1e-6)
+  // มีรอบที่ผ่านไปแล้ว ก็ยังบอกครั้งที่สูงที่สุดข้างหน้าด้วย
+  const flooded = [2.5, 3.2, 2.5, 2.9, 2.5].map((level, i) => ({ t: i * 6 * HOUR, level }))
+  const kinds = (wind: Surge | null) => roundsOf(flooded, extremes(flooded), { ...v, wind, now: 13 * HOUR }).map((s) => s.end > s.start)
+  assert.deepEqual(kinds(wind), [true, false])
+  // รอบที่ผ่านไปแล้วและไม่มีข้อมูลลม บอกความลึกไม่ได้ จึงไม่ให้เลือกดู
+  assert.deepEqual(kinds(null), [false])
+})
+
 test('จุดที่ต่ำกว่าลาน: มีน้ำก่อนและนานกว่าลาน และท่วมได้แม้ลานแห้ง', () => {
   const pts = [2.5, 3, 3.4, 3, 2.5, 2.95, 2.5].map((level, i) => ({ t: i * HOUR, level }))
   const low = { name: 'ใต้อาคาร', up: -10 }
@@ -233,7 +286,7 @@ test('ค่าตั้งต้นตรงกับที่ครูบอ�
 })
 
 /** ผลของลมจาก NOAA วันที่ 26 ธ.ค. 2569 (เมตร) */
-const BLOWN = { cycle: 0, points: [[0, 0.2], [6, 0.216], [8, 0.231], [10, 0.261], [11, 0.276], [12, 0.266], [13, 0.255], [14, 0.245], [16, 0.26], [24, 0.26]].map(([h, level]) => ({ t: EVENT.day + h * HOUR, level })) }
+const BLOWN = { cycle: 0, points: [[0, 0.2], [6, 0.216], [8, 0.231], [10, 0.261], [11, 0.276], [12, 0.266], [13, 0.255], [14, 0.245], [16, 0.26], [20, 0.26], [24, 0.26]].map(([h, level]) => ({ t: EVENT.day + h * HOUR, level })) }
 
 test('วันที่ 26 ธ.ค. 2569: เวลาและความลึกตรงกับวิดีโอ คำบอกของครู และกล้องวงจรปิด', () => {
   const at = (s: string) => fromInput(`2026-12-26T${s}`)
@@ -380,6 +433,26 @@ test('วันที่ 27 ธ.ค. 2569 14:21 น.: ทะเลจริง�
   assert.deepEqual(['13:37', '14:30'].map((s) => compute(v(s)).title), ['น้ำในโรงเรียนทรงตัว', 'น้ำในโรงเรียนกำลังลด'])
 })
 
+test('ย้อนดูวันที่ผ่านมา: ใช้ค่าลมที่เก็บไว้จึงยังตรงกับกล้อง และไม่ลากเส้นข้ามช่วงที่ไม่มีข้อมูล', () => {
+  const at = fromInput('2026-12-27T13:37')
+  const day = fromInput('2026-12-28T00:00')
+  const latest = (shift: number) => ({ cycle: day + shift, points: [[-4, 0.356], [-1, 0.385], [2, 0.421]].map(([h, level]) => ({ t: day + shift + h * HOUR, level })) })
+  const depth = (wind: Surge) => (schoolSeries({ wind, rain: null, gauge: null, lag: PRESET.lag }, at, at + 10 * MIN)[0].level - PRESET.limit) * 100
+  // กล้องเห็นหน้าอาคาร 2 ลึกราว 28 ซม. พยากรณ์รอบของวันถัดมาไม่มีค่าลมของวันนั้นแล้ว
+  assert.ok(depth(latest(0)) < 10)
+  const both = joinSurge(SUNDAY, latest(0))
+  assert.ok(depth(both) > 26.5 && depth(both) < 29.5, depth(both).toFixed(1))
+  assert.equal(both.cycle, day)
+  assert.ok(both.points.every((p, i) => !i || p.t > both.points[i - 1].t))
+  assert.deepEqual(joinSurge(null, latest(0)), latest(0))
+  // ไม่ได้เปิดแอป 3 วัน: วันที่ขาดไปถือว่าไม่มีข้อมูล วันก่อนหน้านั้นยังมี
+  const holed = joinSurge(SUNDAY, latest(3 * DAY))
+  assert.equal(surgeLevel(day + DAY, holed), null)
+  assert.equal(levelAt(day + DAY, holed), levelAt(day + DAY, null))
+  assert.ok(surgeLevel(at, holed)! > 0.4)
+  assert.deepEqual([known(day + DAY, { wind: holed, lag: 70 }), known(at, { wind: holed, lag: 70 }), known(at, { wind: null, lag: 70 })], [false, true, false])
+})
+
 test('วันที่ 28 ธ.ค. 2569 11:59 น.: พยากรณ์ที่ไม่ได้แก้ก่อน ใกล้กับกล้องวงจรปิด 17 ตัว', () => {
   const at = fromInput('2026-12-28T11:59')
   const day = fromInput('2026-12-28T00:00')
@@ -467,7 +540,7 @@ test('เวลาน้ำสูงสุดที่โรงเรียน�
 
 test('ลานแห้งแต่จุดต่ำมีน้ำ: ต้องบอกว่าจุดไหน กี่โมง', () => {
   const now = fromInput('2026-12-28T08:00')
-  const v = { now, rain: null, gauge: null, lag: PRESET.lag, places: [{ name: 'สนาม', up: -10 }, { name: 'ใต้ถุน', up: -8 }, { name: 'ห้อง', up: 5 }], rough: true, wind: { cycle: now, points: [{ t: now - 2 * DAY, level: 0 }, { t: now + 8 * DAY, level: 0 }] } }
+  const v = { now, rain: null, gauge: null, lag: PRESET.lag, places: [{ name: 'สนาม', up: -10 }, { name: 'ใต้ถุน', up: -8 }, { name: 'ห้อง', up: 5 }], rough: true, wind: { cycle: now, points: filled([now - 2 * DAY, 0], [now + 8 * DAY, 0]) } }
   const top = Math.max(...compute({ ...v, limit: 9 }).turns.filter((x) => x.high && startOfDay(x.t) === startOfDay(now)).map((x) => x.level))
   const day = compute({ ...v, limit: top + 0.05 })
   assert.equal(day.flood, null)
@@ -478,7 +551,7 @@ test('ลานแห้งแต่จุดต่ำมีน้ำ: ต้อ
 
 test('น้ำเกือบถึง: บอกเวลาและจุดที่อาจมีน้ำ', () => {
   const now = fromInput('2026-12-28T08:00')
-  const calm = { cycle: now, points: [{ t: now - 2 * DAY, level: 0 }, { t: now + 8 * DAY, level: 0 }] }
+  const calm = { cycle: now, points: filled([now - 2 * DAY, 0], [now + 8 * DAY, 0]) }
   const v = { now, rain: null, gauge: null, lag: PRESET.lag, places: PRESET.places, rough: true, wind: calm }
   const top = Math.max(...compute({ ...v, limit: 9 }).turns.filter((x) => x.high && startOfDay(x.t) === startOfDay(now)).map((x) => x.level))
   // ต่ำกว่าพื้นที่ล้างจาน 2 ซม.
@@ -495,7 +568,7 @@ test('น้ำเกือบถึง: บอกเวลาและจุด
 
 test('น้ำยังขึ้นอยู่: ต้องยกของให้พ้นรอบนี้ก่อน พ้นเวลาสูงสุดแล้วจึงเตรียมรอบถัดไป', () => {
   const day = fromInput('2026-12-27T00:00')
-  const wind = { cycle: day, points: [{ t: day - 2 * DAY, level: 0.42 }, { t: day + 2 * DAY, level: 0.3 }, { t: day + 8 * DAY, level: 0.3 }] }
+  const wind = { cycle: day, points: filled([day - 2 * DAY, 0.42], [day + 2 * DAY, 0.3], [day + 8 * DAY, 0.3]) }
   const v = { now: day + 9 * HOUR, wind, rain: null, gauge: null, ...PRESET }
   const { pts, floods } = compute(v)
   const [today, tomorrow] = floods.filter((s) => s.peakT > day)
@@ -511,7 +584,7 @@ test('น้ำยังขึ้นอยู่: ต้องยกของใ
 
 test('น้ำเริ่มเข้าและลดหมด นับจากจุดแรกที่มีน้ำ ไม่ใช่แค่หน้าอาคาร 2', () => {
   const now = fromInput('2026-12-27T08:00')
-  const wind = { cycle: now, points: [{ t: now - 2 * DAY, level: 0.25 }, { t: now + 8 * DAY, level: 0.25 }] }
+  const wind = { cycle: now, points: filled([now - 2 * DAY, 0.25], [now + 8 * DAY, 0.25]) }
   const v = { now, wind, rain: null, gauge: null, ...PRESET }
   const { flood, steps, spots, title } = compute(v)
   const [first, main] = [spots[0], spots.find((s) => s.name === MAIN)!]
@@ -526,7 +599,7 @@ test('น้ำเริ่มเข้าและลดหมด นับจ�
 
 test('วันที่ยังไม่มีพยากรณ์ลม: เตือนถ้าลมอาจดันน้ำขึ้นมาถึง', () => {
   const t = fromInput('2027-01-22T10:26')
-  const wind = (end: number) => ({ cycle: t - 3 * DAY, points: [{ t: t - 3 * DAY, level: 0 }, { t: end, level: 0 }] })
+  const wind = (end: number) => ({ cycle: t - 3 * DAY, points: filled([t - 3 * DAY, 0], [end, 0]) })
   const x = { t, level: 3.07, high: true }
   assert.deepEqual([null, wind(t - DAY), wind(t + DAY)].map((w) => windCould(x, { wind: w, limit: 3.18, lag: 70 })), [true, true, false])
   assert.equal(windCould({ ...x, level: 2.6 }, { wind: null, limit: 3.18, lag: 70 }), false)
@@ -535,7 +608,7 @@ test('วันที่ยังไม่มีพยากรณ์ลม: เ
 test('ไม่มีข้อมูลลม: ห้ามบอกว่าน้ำไม่ถึง ถ้าลมอาจดันน้ำขึ้นมาถึงได้', () => {
   const now = fromInput('2026-12-26T20:00')
   const base = { now, rain: null, gauge: null, lag: PRESET.lag, places: PRESET.places, rough: true }
-  const calm = { cycle: now, points: [{ t: now - DAY, level: 0 }, { t: now + 8 * DAY, level: 0 }] }
+  const calm = { cycle: now, points: filled([now - DAY, 0], [now + 8 * DAY, 0]) }
   const lost = compute({ ...base, wind: null, limit: 3.3 })
   assert.deepEqual([lost.risk, lost.title, lost.blind], ['watch', 'ยังบอกไม่ได้ว่าน้ำจะถึงไหม', true])
   assert.match(summary({ ...base, wind: null, limit: 3.3 }), /ไม่มีข้อมูลลม/)

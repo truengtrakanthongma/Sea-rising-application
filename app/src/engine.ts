@@ -34,6 +34,16 @@ export const seasonAt = everyMinute(season)
 /** น้ำสูงหรือต่ำกว่าปกติของฤดูเท่าไหร่ เมื่อ NOAA บอกว่าลมดันน้ำขึ้น wind เมตร */
 export const anomaly = (wind: number, seasonal: number) => WIND_GAIN * (wind - NOAA_SEASONAL_SHARE * seasonal)
 
+/** ข้อมูลลมที่ห่างกันเกินนี้คือช่วงที่ไม่มีข้อมูล (NOAA ให้ทุก 3–6 ชม.) */
+const HOLE = 7 * HOUR
+
+/** ต่อค่าลมของวันที่ผ่านไปแล้วไว้หน้าพยากรณ์รอบใหม่ ไม่อย่างนั้นย้อนดูเมื่อวานจะได้น้ำต่ำกว่าที่ท่วมจริงเกือบ 30 ซม. เก็บไว้ 60 วัน */
+export function joinSurge(old: Surge | null, latest: Surge): Surge {
+  const from = latest.points[0].t
+  const past = (old?.points ?? []).filter((p) => p.t < from && p.t > from - 60 * DAY)
+  return { cycle: latest.cycle, points: [...past, ...latest.points] }
+}
+
 /** ส่วนต่างจากปกติของฤดู ณ เวลา t — พ้นช่วงพยากรณ์แล้วค่อย ๆ กลับสู่ปกติใน 24 ชม. */
 export function departureAt(t: number, surge: Surge | null, seasonal = seasonAt(t)): number {
   const p = surge?.points
@@ -41,6 +51,7 @@ export function departureAt(t: number, surge: Surge | null, seasonal = seasonAt(
   const last = p[p.length - 1]
   if (t >= last.t) return anomaly(last.level, seasonal) * Math.max(0, 1 - (t - last.t) / DAY)
   const i = p.findIndex((q) => q.t > t)
+  if (p[i].t - p[i - 1].t > HOLE) return 0
   return anomaly(lerp(p[i - 1], p[i], t), seasonal)
 }
 
@@ -48,7 +59,7 @@ export function departureAt(t: number, surge: Surge | null, seasonal = seasonAt(
 export function surgeLevel(t: number, surge: Surge | null): number | null {
   const p = surge?.points ?? []
   const i = p.findIndex((q) => q.t > t)
-  return i > 0 ? lerp(p[i - 1], p[i], t) : null
+  return i > 0 && p[i].t - p[i - 1].t <= HOLE ? lerp(p[i - 1], p[i], t) : null
 }
 
 export const levelAt = (t: number, surge: Surge | null) => {
