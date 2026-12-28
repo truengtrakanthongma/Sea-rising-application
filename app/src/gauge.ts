@@ -48,6 +48,15 @@ export async function fetchGauge(now: number): Promise<Gauge> {
   return parseGauge((await r.json()).data.graph_data, now)
 }
 
+const lastOf = (g: Gauge) => g.points[g.points.length - 1].t
+
+/** ยังไม่ต้องถามใหม่: เครื่องวัดส่งค่าทุก 10 นาที และช้าราว 10 นาที ถามก่อนนั้นได้ค่าเดิม */
+export const isRecent = (g: Gauge, now: number) => now - g.got < 5 * MIN || now - lastOf(g) < 20 * MIN
+
+/** เลือกชุดที่ค่าล่าสุดใหม่กว่า ไม่เกิน 1 วัน */
+export const latestGauge = (now: number, ...all: (Gauge | null | undefined)[]) =>
+  all.reduce<Gauge | null>((a, b) => (b && now - lastOf(b) < DAY && (!a || lastOf(b) > lastOf(a)) ? b : a), null)
+
 /** ค่าที่วัดได้แปลงเป็นระดับและเวลาของโรงเรียน ขาลงในโรงเรียนลดเร็วกว่าในคลอง จึงหักส่วนที่ต่างกันออก */
 export const atSchool = (points: Point[], wind: Surge | null, lag: number): Point[] => points.map((p) => {
   const t = p.t + (lag - GAUGE.lag) * MIN

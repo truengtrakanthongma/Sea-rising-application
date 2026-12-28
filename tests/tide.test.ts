@@ -4,7 +4,7 @@ import { calibrate, clock, DAY, departureAt, ebbLag, extremes, fromInput, HOUR, 
 import { cmText, compute, deepAt, doorText, fallsAt, floodSpans, fromHash, fromOldEntry, gate, held, isLater, known, lasting, legsFrom, liftCm, MAX_PLACES, peakLag, type Place, placeFloods, placeRound, renewed, roundsOf, schoolSeries, sortPlaces, summary, toFace, toHash, versus, wetSpans, windCould, withMain, withOldPlaces } from '../app/src/forecast.ts'
 import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts'
 import { WIND_GAIN } from '../app/src/constants.ts'
-import { atSchool, GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
+import { atSchool, GAUGE, gaugeFix, isRecent, latestGauge, moving, parseGauge, reading } from '../app/src/gauge.ts'
 import { parseHeader } from '../app/src/noaa.ts'
 import { ADDED, EVENT, EVENT_PLACES, LATEST, MAIN, OLD_MAIN, PRESET, RENAMED, ROUGH_CM, WAS_UP } from '../app/src/school.ts'
 import { bodyWord, depthCm } from '../app/src/status.ts'
@@ -208,6 +208,18 @@ test('เครื่องวัดจริง: ตัดค่าว่าง
   assert.deepEqual(g.points.map((p) => p.level), [2.7, 2.72, 2.74, 2.75])
   assert.equal(g.points[0].t, fromInput('2026-12-26T12:00'))
   assert.throws(() => parseGauge([row('12:00', null)], 0))
+})
+
+test('เครื่องวัดจริง: ถามใหม่เมื่อน่าจะมีค่าใหม่เท่านั้น และใช้ชุดที่ค่าล่าสุดใหม่กว่าเสมอ', () => {
+  const now = fromInput('2026-12-28T14:40')
+  const made = (got: number, last: number) => ({ got: now - got * MIN, points: [{ t: now - DAY, level: 2.5 }, { t: now - last * MIN, level: 2.6 }] })
+  // เครื่องวัดส่งค่าทุก 10 นาที ช้าราว 10 นาที ถ้าเครื่องวัดเงียบไป ถามซ้ำได้ทุก 5 นาที
+  assert.deepEqual([made(12, 19), made(12, 21), made(4, 300), made(6, 300)].map((g) => isRecent(g, now)), [true, false, true, false])
+  const [old, fresh, dead] = [made(200, 210), made(30, 40), made(DAY / MIN, DAY / MIN + 10)]
+  assert.equal(latestGauge(now, old, fresh), fresh)
+  assert.equal(latestGauge(now, fresh, old), fresh)
+  assert.equal(latestGauge(now, null, undefined, old), old)
+  assert.equal(latestGauge(now, dead, null), null)
 })
 
 test('เครื่องวัดจริง: ปรับระดับให้ตรงกับที่วัด แล้วค่อย ๆ จาง มีขอบเขตกันน้ำหลากและเครื่องเสีย', () => {
@@ -476,11 +488,31 @@ test('ย้อนดูวันที่ผ่านมา: ใช้ค่า
   assert.deepEqual([known(day + DAY, { wind: holed, lag: 70 }), known(at, { wind: holed, lag: 70 }), known(at, { wind: null, lag: 70 })], [false, true, false])
 })
 
+/** ผลของลมจาก NOAA รอบ 01:00 น. วันที่ 28 ธ.ค. 2569 (เมตร) */
+const MONDAY = (() => {
+  const day = fromInput('2026-12-28T00:00')
+  return { cycle: day + HOUR, points: [[-4, 0.356], [-1, 0.385], [2, 0.421], [5, 0.382], [8, 0.332], [11, 0.358], [14, 0.286], [17, 0.223], [20, 0.209]].map(([h, level]) => ({ t: day + h * HOUR, level })) }
+})()
+
+test('วันที่ 28 ธ.ค. 2569: น้ำเข้า สูงสุด และเริ่มลด ตรงกับเวลาที่ครูบอก ไม่ว่าเปิดดูตอนไหน', () => {
+  const at = (s: string) => fromInput(`2026-12-28T${s}`)
+  // ค่าจริงของคลองสวี ทุก 10 นาทีจาก 11:00 น. (14:00 น. ไม่ได้ส่งค่า)
+  const levels = [2.17, 2.19, 2.22, 2.26, 2.29, 2.32, 2.34, 2.37, 2.39, 2.42, 2.43, 2.45, 2.46, 2.49, 2.5, 2.5, 2.52, 2.54, null, 2.55, 2.54]
+  const points = levels.flatMap((level, i) => (level === null ? [] : [{ t: at('11:00') + i * 10 * MIN, level }]))
+  for (const now of ['12:00', '13:00', '13:30', '14:10', '14:37']) {
+    const gauge = { got: at(now), points: points.filter((p) => p.t <= at(now)) }
+    const pts = schoolSeries({ wind: MONDAY, rain: null, lag: PRESET.lag, gauge }, at('08:00'), at('20:00'))
+    const flood = floodSpans(pts, PRESET)[0]
+    // ครู: "ขึ้น 11.40 น สูงสุด 14.10 เเละเริ่มลงเเล้วตอนนี้" (14:37 น.)
+    for (const [t, real] of [[flood.start, '11:40'], [flood.peakT, '14:10'], [fallsAt(pts, flood), '14:37']] as const) {
+      assert.ok(Math.abs(t - at(real)) <= 15 * MIN, `ดูตอน ${now} แอปบอก ${clock(t)} จริง ${real}`)
+    }
+  }
+})
+
 test('วันที่ 28 ธ.ค. 2569 11:59 น.: พยากรณ์ที่ไม่ได้แก้ก่อน ใกล้กับกล้องวงจรปิด 17 ตัว', () => {
   const at = fromInput('2026-12-28T11:59')
-  const day = fromInput('2026-12-28T00:00')
-  const wind = { cycle: day + HOUR, points: [[-4, 0.356], [-1, 0.385], [2, 0.421], [5, 0.382], [8, 0.332], [11, 0.358], [14, 0.286], [17, 0.223], [20, 0.209]].map(([h, level]) => ({ t: day + h * HOUR, level })) }
-  const v = { now: at, wind, rain: null, gauge: null, ...PRESET }
+  const v = { now: at, wind: MONDAY, rain: null, gauge: null, ...PRESET }
   const depth = (schoolSeries(v, at, at + 10 * MIN)[0].level - PRESET.limit) * 100
   // น้ำเพิ่งเข้าพื้นต่ำของที่ล้างจาน (ต่ำกว่าหน้าอาคาร 2 ราว 12 ซม.) แต่ยังไม่ถึงลานห้องน้ำ (ต่ำกว่า 8 ซม.)
   assert.ok(Math.abs(depth + 11) < ROUGH_CM, `ลึก ${depth.toFixed(1)}`)

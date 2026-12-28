@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import CalendarTab from './CalendarTab.tsx'
-import { calibrate, DAY, type Entry, HOUR, joinSurge, MIN, seaTime, type Surge, surgeLevel } from './engine.ts'
+import { calibrate, DAY, type Entry, HOUR, joinSurge, seaTime, type Surge, surgeLevel } from './engine.ts'
 import { fromHash, fromOldEntry, type Place, renewed, summary, toHash, withOldPlaces } from './forecast.ts'
-import { fetchGauge, type Gauge } from './gauge.ts'
+import { fetchGauge, type Gauge, isRecent, latestGauge } from './gauge.ts'
 import { useFeed, useNow, useUpdate } from './live.ts'
 import { fetchSurge, isFresh } from './noaa.ts'
 import { fetchRain, type Rain } from './rain.ts'
@@ -44,9 +44,9 @@ export default function TideApp() {
   const [surge, windState] = useFeed<Surge>('tide-surge', async (old) => joinSurge(old, await fetchSurge(Date.now())), (x) => isFresh(x, Date.now()), now)
   // แบบจำลองฝนอัปเดตเร็วสุดทุกชั่วโมง
   const [rain, rainState] = useFeed<Rain>('tide-rain', () => fetchRain(Date.now()), (x) => Date.now() - x.got < HOUR / 2, now)
-  const [gauge, gaugeState] = useFeed<Gauge>('tide-gauge', () => fetchGauge(Date.now()), (x) => Date.now() - x.got < 5 * MIN, now)
-  /** พยากรณ์ที่เก็บไว้กับแอป ใช้ระหว่างรอค่าสดและเมื่อดึงไม่ได้ */
-  const [saved, setSaved] = useState<{ wind: Surge | null; rain: Rain | null }>({ wind: null, rain: null })
+  const [gauge, gaugeState] = useFeed<Gauge>('tide-gauge', () => fetchGauge(Date.now()), (x) => isRecent(x, Date.now()), now)
+  /** พยากรณ์และค่าจากเครื่องวัดที่เก็บไว้กับแอป ใช้ระหว่างรอค่าสดและเมื่อดึงไม่ได้ */
+  const [saved, setSaved] = useState<{ wind: Surge | null; rain: Rain | null; gauge?: Gauge | null }>({ wind: null, rain: null })
   const [toast, setToast] = useState('')
 
   useEffect(() => { fetch('saved.json').then((r) => r.json()).then(setSaved, () => {}) }, [])
@@ -77,7 +77,7 @@ export default function TideApp() {
   const past = winds.find((x) => x !== newest) ?? null
   const wind = useMemo(() => newest && joinSurge(past, newest), [newest, past])
   const wet = [rain, saved.rain].filter((x) => x !== null).filter((x) => now - x.got < DAY).sort((a, b) => b.got - a.got)[0] ?? null
-  const real = gauge && now - gauge.points[gauge.points.length - 1].t < DAY ? gauge : null
+  const real = latestGauge(now, gauge, saved.gauge)
   // บันทึกไว้ตอนที่ยังไม่มีข้อมูลลม เติมให้เมื่อมีแล้ว ไม่อย่างนั้นความลึกคลาดไปเท่าผลของลม
   useEffect(() => {
     const full = entries.map((e) => (e.wind === null ? { ...e, wind: surgeLevel(seaTime(e.t, lag), wind) } : e))
