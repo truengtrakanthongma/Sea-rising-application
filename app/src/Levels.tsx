@@ -1,7 +1,7 @@
 import { about, DAY, HOUR, type Point, relDay, type Span, startOfDay } from './engine.ts'
 import { cmText, deepAt, gate, held, isLater, NO_WIND, offCm, type Place, POOLED, shortOf, wetSpans, withMain } from './forecast.ts'
 import { pictureOf } from './pictures.tsx'
-import { Water } from './Scene.tsx'
+import { CLEAR, Water } from './Scene.tsx'
 
 /** ภาพหนึ่งจุด เป็นเซนติเมตรจริง: ไม้วัดกว้าง RULE อยู่ซ้าย แล้วเป็นภาพของจุดนั้น เห็นเหนือพื้น TOP และใต้พื้น SOIL */
 const RULE = 19
@@ -44,7 +44,7 @@ function Shot({ p, id, level, cm, still, goal, glide }: ShotProps) {
       <path className="edge" d={ground} />
       {front && <g className="art">{front}</g>}
       {!cm && level <= 0 && level > 2 - SOIL && !floor.startsWith('V') && <path className="reach" d={`M${2 - RULE} ${-level}H113`} />}
-      {goal !== undefined && Math.abs(goal - cm) >= 1.5 && <path className="rise" d={`M${-RULE} ${-goal}H113`} />}
+      {goal !== undefined && Math.abs(goal - cm) >= CLEAR && <path className="rise" d={`M${-RULE} ${-goal}H113`} />}
       <g className="rule">{[20, 40, 60, 80].map((n) => <text key={n} x={-RULE + 11} y={-n + 2.900} textAnchor="end">{n}</text>)}</g>
     </svg>
   )

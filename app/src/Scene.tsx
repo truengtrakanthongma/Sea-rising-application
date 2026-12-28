@@ -9,6 +9,8 @@ const W = 390
 const H = 340
 /** หน่วยภาพต่อเซนติเมตร และตำแหน่งพื้นของจุดหลัก */
 export const K = 1.6
+/** เส้นน้ำสูงสุดต้องห่างจากเส้นน้ำตอนนี้เท่านี้ (ซม.) จึงวาด ใกล้กว่านี้สองเส้นซ้อนกันจนดูไม่ออกว่าน้ำอยู่ตรงไหน */
+export const CLEAR = 3
 const FLOOR = 234
 /** ขอบทะเล และช่องของจุดหลักซึ่งมีทั้งไม้วัดและนักเรียน */
 const SEA = 48
@@ -167,7 +169,7 @@ export default function Scene({ depth, places, rough, later = false, label, peak
   /** พื้นที่ต่ำที่สุด น้ำที่ต่ำกว่านี้มากวาดไว้ใต้ขอบพื้นพอดี ไม่ให้หลุดจากภาพ */
   const shore = Math.max(...all.map(floor))
   const sea = Math.min(shore + 8, y)
-  const line = peak && Math.abs(peak.cm - depth) >= 1.5 ? base - peak.cm * K : null
+  const line = peak && Math.abs(peak.cm - depth) >= CLEAR ? base - peak.cm * K : null
   /** จุดแรกที่น้ำยังไม่ถึง เส้นระดับน้ำต่อเป็นเส้นประบาง ๆ ให้เห็นว่ายังต่ำกว่าพื้นแค่ไหน */
   const dry = all.findIndex((p) => floor(p) < y)
   const pct = (v: number) => `${(v / H) * 100}%`

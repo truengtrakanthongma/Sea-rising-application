@@ -7,7 +7,7 @@ import { WIND_GAIN } from '../app/src/constants.ts'
 import { atSchool, GAUGE, gaugeFix, isRecent, latestGauge, moving, parseGauge, reading } from '../app/src/gauge.ts'
 import { parseHeader } from '../app/src/noaa.ts'
 import { ADDED, EVENT, EVENT_PLACES, LATEST, MAIN, OLD_MAIN, PRESET, RENAMED, ROUGH_CM, WAS_UP } from '../app/src/school.ts'
-import { bodyWord, depthCm } from '../app/src/status.ts'
+import { bodyWord, depthCm, topOf } from '../app/src/status.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
 const OFFICIAL: [string, number][] = [
@@ -508,6 +508,24 @@ test('วันที่ 28 ธ.ค. 2569: น้ำเข้า สูงสุ
       assert.ok(Math.abs(t - at(real)) <= 15 * MIN, `ดูตอน ${now} แอปบอก ${clock(t)} จริง ${real}`)
     }
   }
+})
+
+test('น้ำสูงสุดของวันบอกเวลาเดียวกันทุกหน้า: ปฏิทิน 7 วันข้างหน้า และทุกช่วงเวลาของแต่ละจุด', () => {
+  const [from, to] = [fromInput('2026-12-01T00:00'), fromInput('2027-04-01T00:00')]
+  const pts = schoolSeries({ wind: joinSurge(SUNDAY, MONDAY), rain: null, gauge: null, lag: PRESET.lag }, from - DAY, to + DAY)
+  const turns = extremes(pts)
+  // น้ำท่วมจริงมีไม่กี่วัน ใช้เส้นที่ต่ำกว่าเพื่อให้ได้ตรวจหลายวัน
+  const waves = spansAbove(pts, 2.6)
+  let seen = 0
+  for (let d = from; d < to; d += DAY) {
+    const flood = waves.filter((s) => s.peakT >= d && s.peakT < d + DAY).sort((a, b) => b.peak - a.peak)[0]
+    if (!flood) continue
+    seen++
+    const top = topOf(pts, turns, d)
+    assert.equal(clock(top.t), clock(flood.peakT))
+    assert.ok(Math.abs(top.level - flood.peak) < 0.01)
+  }
+  assert.ok(seen >= 30, `ตรวจได้ ${seen} วัน`)
 })
 
 test('วันที่ 28 ธ.ค. 2569 11:59 น.: พยากรณ์ที่ไม่ได้แก้ก่อน ใกล้กับกล้องวงจรปิด 17 ตัว', () => {
