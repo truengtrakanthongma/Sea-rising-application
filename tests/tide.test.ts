@@ -6,7 +6,7 @@ import { parseRain, rainLift, rainWord, side, weather } from '../app/src/rain.ts
 import { WIND_GAIN } from '../app/src/constants.ts'
 import { atSchool, GAUGE, gaugeFix, moving, parseGauge, reading } from '../app/src/gauge.ts'
 import { parseHeader } from '../app/src/noaa.ts'
-import { ADDED, EVENT, EVENT_PLACES, LATEST, MAIN, OLD_MAIN, PRESET, RENAMED, WAS_UP } from '../app/src/school.ts'
+import { ADDED, EVENT, EVENT_PLACES, LATEST, MAIN, OLD_MAIN, PRESET, RENAMED, ROUGH_CM, WAS_UP } from '../app/src/school.ts'
 import { bodyWord, depthCm } from '../app/src/status.ts'
 
 // ตารางน้ำเกาะมัตโพน พ.ศ. 2570 ของกรมอุทกศาสตร์
@@ -378,6 +378,18 @@ test('วันที่ 27 ธ.ค. 2569 14:21 น.: ทะเลจริง�
   assert.ok(plain('14:21') - depth('14:21') > 1)
   // ภาพ 13:37 น. น้ำอยู่แถวจุดสูงสุด ภาพ 14:21 น. เห็นน้ำลดแล้ว
   assert.deepEqual(['13:37', '14:30'].map((s) => compute(v(s)).title), ['น้ำในโรงเรียนทรงตัว', 'น้ำในโรงเรียนกำลังลด'])
+})
+
+test('วันที่ 28 ธ.ค. 2569 11:59 น.: พยากรณ์ที่ไม่ได้แก้ก่อน ใกล้กับกล้องวงจรปิด 17 ตัว', () => {
+  const at = fromInput('2026-12-28T11:59')
+  const day = fromInput('2026-12-28T00:00')
+  const wind = { cycle: day + HOUR, points: [[-4, 0.356], [-1, 0.385], [2, 0.421], [5, 0.382], [8, 0.332], [11, 0.358], [14, 0.286], [17, 0.223], [20, 0.209]].map(([h, level]) => ({ t: day + h * HOUR, level })) }
+  const v = { now: at, wind, rain: null, gauge: null, ...PRESET }
+  const depth = (schoolSeries(v, at, at + 10 * MIN)[0].level - PRESET.limit) * 100
+  // น้ำเพิ่งเข้าพื้นต่ำของที่ล้างจาน (ต่ำกว่าหน้าอาคาร 2 ราว 12 ซม.) แต่ยังไม่ถึงลานห้องน้ำ (ต่ำกว่า 8 ซม.)
+  assert.ok(Math.abs(depth + 11) < ROUGH_CM, `ลึก ${depth.toFixed(1)}`)
+  // จุดที่เห็นว่าแห้งในภาพ แอปต้องไม่บอกว่ามีน้ำเกินช่วงที่เผื่อไว้
+  for (const p of PRESET.places.filter((p) => p.name !== 'ที่ล้างจาน')) assert.ok(depth - p.up < ROUGH_CM, p.name)
 })
 
 test('น้ำแผ่ออกทั่วพื้นที่: ไม่กระทบน้ำต่ำ น้ำที่สูงกว่ายังสูงกว่าเสมอ และหักไม่เกินที่เคยเห็นจริง', () => {
